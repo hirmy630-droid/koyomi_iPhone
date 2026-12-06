@@ -1250,6 +1250,16 @@
 
       <div class="setting-group">
         <div class="setting-head-row">
+          <span class="setting-label">新規作成の初期値</span>
+        </div>
+        <div class="segmented">
+          <button class="seg-btn" id="newEventAllDayBtn" type="button">終日</button>
+          <button class="seg-btn" id="newEventTimedBtn" type="button">時刻指定（9:00〜10:00）</button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-head-row">
           <span class="setting-label">フォントサイズ（通常画面）</span>
           <button class="default-btn" id="resetNormalFontBtn" type="button">デフォルト</button>
         </div>
@@ -1363,7 +1373,8 @@
       accessToken: 'cal_personal_access_token',
       tokenExpiresAt: 'cal_personal_token_expires_at',
       gasUrl: 'cal_personal_gas_url',
-      gasKey: 'cal_personal_gas_key'
+      gasKey: 'cal_personal_gas_key',
+      newEventDefault: 'cal_personal_new_event_default'
     };
 
     const DEFAULT_FONTS = {
@@ -1419,6 +1430,7 @@
       activeMonthOffset: 0,
       monthOffsets: initialOffsets,
       theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
+      newEventDefault: localStorage.getItem(STORAGE_KEYS.newEventDefault) === 'allday' ? 'allday' : 'timed',
       viewMode: savedViewMode === 'schedule' ? 'schedule' : 'single',
       clientId: localStorage.getItem(STORAGE_KEYS.clientId) || '',
       gasUrl: localStorage.getItem(STORAGE_KEYS.gasUrl) || '',
@@ -1516,6 +1528,8 @@
     const editorSaveBtn = document.getElementById('editorSaveBtn');
     const editorDeleteBtn = document.getElementById('editorDeleteBtn');
     const themeDarkBtn = document.getElementById('themeDarkBtn');
+    const newEventAllDayBtn = document.getElementById('newEventAllDayBtn');
+    const newEventTimedBtn = document.getElementById('newEventTimedBtn');
     const themeLightBtn = document.getElementById('themeLightBtn');
     const gasUrlInput = document.getElementById('gasUrlInput');
     const gasKeyInput = document.getElementById('gasKeyInput');
@@ -1697,6 +1711,8 @@
       document.body.classList.toggle('light', isLight);
       themeDarkBtn.classList.toggle('active', !isLight);
       themeLightBtn.classList.toggle('active', isLight);
+      newEventAllDayBtn.classList.toggle('active', state.newEventDefault === 'allday');
+      newEventTimedBtn.classList.toggle('active', state.newEventDefault !== 'allday');
       themeColorMeta.setAttribute('content', isLight ? '#f6f6f8' : '#121212');
     }
 
@@ -2276,7 +2292,7 @@
       editorCalendarSelectWrap.style.display = list.length > 0 ? '' : 'none';
       const dateStr = `${year}-${pad2(month0 + 1)}-${pad2(day)}`;
       editorTitleInput.value = '';
-      editorAllDayInput.checked = false;
+      editorAllDayInput.checked = state.newEventDefault === 'allday';
       editorStartDateInput.value = dateStr;
       editorEndDateInput.value = dateStr;
       editorStartTimeInput.value = '09:00';
@@ -3289,6 +3305,18 @@
     themeDarkBtn.addEventListener('click', () => {
       state.theme = 'dark';
       localStorage.setItem(STORAGE_KEYS.theme, 'dark');
+      applyTheme();
+    });
+
+    newEventAllDayBtn.addEventListener('click', () => {
+      state.newEventDefault = 'allday';
+      localStorage.setItem(STORAGE_KEYS.newEventDefault, 'allday');
+      applyTheme();
+    });
+
+    newEventTimedBtn.addEventListener('click', () => {
+      state.newEventDefault = 'timed';
+      localStorage.setItem(STORAGE_KEYS.newEventDefault, 'timed');
       applyTheme();
     });
 
