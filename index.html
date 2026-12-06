@@ -1196,6 +1196,24 @@
         </div>
         <input
           type="text"
+          id="gasUrlInput"
+          class="text-input"
+          placeholder="GAS中継URL（https://script.google.com/macros/s/.../exec）"
+          autocomplete="off"
+        >
+        <input
+          type="text"
+          id="gasKeyInput"
+          class="text-input"
+          placeholder="GAS中継の合言葉（キー）"
+          autocomplete="off"
+        >
+        <div class="btn-row">
+          <button class="action-btn" id="gasConnectBtn" type="button">GAS中継で接続</button>
+        </div>
+        <div id="gasStatusText" class="status-note"></div>
+        <input
+          type="text"
           id="clientIdInput"
           class="text-input"
           placeholder="Google OAuth クライアントID（xxxx.apps.googleusercontent.com）"
@@ -1240,7 +1258,9 @@
       eventsCache: 'cal_events_cache',
       lastUpdated: 'cal_last_updated',
       accessToken: 'cal_access_token',
-      tokenExpiresAt: 'cal_token_expires_at'
+      tokenExpiresAt: 'cal_token_expires_at',
+      gasUrl: 'cal_gas_url',
+      gasKey: 'cal_gas_key'
     };
 
     const DEFAULT_FONTS = {
@@ -1298,6 +1318,8 @@
       theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
       viewMode: savedViewMode === 'schedule' ? 'schedule' : 'single',
       clientId: localStorage.getItem(STORAGE_KEYS.clientId) || '',
+      gasUrl: localStorage.getItem(STORAGE_KEYS.gasUrl) || '',
+      gasKey: localStorage.getItem(STORAGE_KEYS.gasKey) || '',
       normalCalendars: savedNormalCals !== null ? safeParseStringArray(savedNormalCals) : [],
       scheduleCalendars: savedScheduleCals !== null ? safeParseStringArray(savedScheduleCals) : legacySelected,
       scheduleCalendarsInitialized: savedScheduleCals !== null || legacySelected.length > 0,
@@ -1388,6 +1410,10 @@
     const editorDeleteBtn = document.getElementById('editorDeleteBtn');
     const themeDarkBtn = document.getElementById('themeDarkBtn');
     const themeLightBtn = document.getElementById('themeLightBtn');
+    const gasUrlInput = document.getElementById('gasUrlInput');
+    const gasKeyInput = document.getElementById('gasKeyInput');
+    const gasConnectBtn = document.getElementById('gasConnectBtn');
+    const gasStatusText = document.getElementById('gasStatusText');
     const clientIdInput = document.getElementById('clientIdInput');
     const googleConnectBtn = document.getElementById('googleConnectBtn');
     const googleLogoutBtn = document.getElementById('googleLogoutBtn');
@@ -1972,6 +1998,31 @@
       }, 260);
     }
 
+    // --- GAS relay ---
+    function useGas() {
+      return !!(state.gasUrl && state.gasKey);
+    }
+    async function gasRequest(action, payload) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 25000);
+      try {
+        // text/plain keeps this a simple request (no CORS preflight,
+        // which Apps Script cannot answer).
+        const res = await fetch(state.gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ key: state.gasKey, action, ...(payload || {}) }),
+          signal: ctrl.signal
+        });
+        if (!res.ok) throw new Error('http ' + res.status);
+        const data = await res.json();
+        if (!data || !data.ok) throw new Error((data && data.error) || 'gas error');
+        return data;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
     // --- Event editor (edit / delete; recurring = this occurrence only) ---
     let editingEvent = null;
     let editorBusy = false;
@@ -2032,6 +2083,7 @@
     }
 
     async function ensureWriteConsent() {
+      if (useGas()) return true;
       // First edit after the scope upgrade needs one consent popup.
       if (localStorage.getItem(STORAGE_KEYS.scopeVersion) !== 'events-v1') {
         await requestToken('consent', undefined, FULL_SCOPE);
@@ -2087,20 +2139,33 @@
       editorStatusText.textContent = '保存中...';
       try {
         if (!(await ensureWriteConsent())) throw new Error('auth');
-        const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
-        const headers = { Authorization: `Bearer ${state.accessToken}` };
-        const getRes = await fetch(url, { headers });
-        if (!getRes.ok) throw new Error('http ' + getRes.status);
-        const resource = await getRes.json();
+        let resource;
+        if (useGas()) {
+          resource = (await gasRequest('getEvent', {
+            calendarId: editingEvent.calId, eventId: editingEvent.eventId
+          })).item;
+        } else {
+          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
+          const getRes = await fetch(url, { headers: { Authorization: `Bearer ${state.accessToken}` } });
+          if (!getRes.ok) throw new Error('http ' + getRes.status);
+          resource = await getRes.json();
+        }
         resource.summary = title;
         resource.start = startObj;
         resource.end = endObj;
-        const putRes = await fetch(url, {
-          method: 'PUT',
-          headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify(resource)
-        });
-        if (!putRes.ok) throw new Error('http ' + putRes.status);
+        if (useGas()) {
+          await gasRequest('updateEvent', {
+            calendarId: editingEvent.calId, eventId: editingEvent.eventId, resource
+          });
+        } else {
+          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
+          const putRes = await fetch(url, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(resource)
+          });
+          if (!putRes.ok) throw new Error('http ' + putRes.status);
+        }
         await afterEventChanged();
       } catch (e) {
         const m = /^http (\d+)$/.exec(e && e.message || '');
@@ -2123,12 +2188,18 @@
       editorStatusText.textContent = '削除中...';
       try {
         if (!(await ensureWriteConsent())) throw new Error('auth');
-        const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
-        const res = await fetch(url, {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${state.accessToken}` }
-        });
-        if (!res.ok && res.status !== 410) throw new Error('http ' + res.status);
+        if (useGas()) {
+          await gasRequest('deleteEvent', {
+            calendarId: editingEvent.calId, eventId: editingEvent.eventId
+          });
+        } else {
+          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
+          const res = await fetch(url, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${state.accessToken}` }
+          });
+          if (!res.ok && res.status !== 410) throw new Error('http ' + res.status);
+        }
         await afterEventChanged();
       } catch (e) {
         const m = /^http (\d+)$/.exec(e && e.message || '');
@@ -2788,6 +2859,8 @@
 
     settingsBtn.addEventListener('click', () => {
       clientIdInput.value = state.clientId;
+      gasUrlInput.value = state.gasUrl;
+      gasKeyInput.value = state.gasKey;
       googleLogoutBtn.style.display = state.connected ? 'inline-block' : 'none';
       applyFontSizes();
       renderCalendarChoices();
@@ -2985,8 +3058,12 @@
 
     async function fetchCalendarList() {
       const items = [];
+      if (useGas()) {
+        const data = await gasRequest('calendars');
+        items.push(...(data.items || []));
+      }
       let pageToken = '';
-      do {
+      while (!useGas()) {
         const url = 'https://www.googleapis.com/calendar/v3/users/me/calendarList?' +
           new URLSearchParams(pageToken ? { maxResults: '250', pageToken } : { maxResults: '250' });
         const res = await fetch(url, {
@@ -2996,7 +3073,8 @@
         const data = await res.json();
         items.push(...(data.items || []));
         pageToken = data.nextPageToken || '';
-      } while (pageToken);
+        if (!pageToken) break;
+      }
       state.calendars = items.map((c) => ({
         id: c.id,
         summary: c.summaryOverride || c.summary || c.id,
@@ -3026,7 +3104,7 @@
 
     async function fetchMonthEvents(year, month0, quiet) {
       const calIds = getAllActiveCalendarIds();
-      if (!state.accessToken || calIds.length === 0) {
+      if ((!useGas() && !state.accessToken) || calIds.length === 0) {
         return false;
       }
       const generation = dataGeneration;
@@ -3046,6 +3124,11 @@
         let pageToken = '';
         try {
           do {
+            let data;
+            if (useGas()) {
+              data = await gasRequest('events', { calendarId: calId, timeMin, timeMax });
+              pageToken = '';
+            } else {
             const params = {
               timeMin,
               timeMax,
@@ -3067,8 +3150,9 @@
               throw new Error('unauthorized');
             }
             if (!res.ok) throw new Error(`http ${res.status}`);
-            const data = await res.json();
+            data = await res.json();
             pageToken = data.nextPageToken || '';
+            }
             (data.items || []).forEach((ev) => {
               if (ev.status === 'cancelled') return;
               const selfAttendee = (ev.attendees || []).find((a) => a.self);
@@ -3163,7 +3247,7 @@
 
     const fetchingMonths = new Set();
     async function ensureMonthFetched(year, month0) {
-      if (!state.accessToken) return;
+      if (!useGas() && !state.accessToken) return;
       const monthKey = `${year}-${pad2(month0 + 1)}`;
       if (fetchingMonths.has(monthKey)) return;
       const fresh = state.fetchedMonths.has(monthKey) &&
@@ -3296,13 +3380,13 @@
         if (force) pendingForceRefresh = true;
         return;
       }
-      if (!state.clientId || !state.connected) return;
+      if (!useGas() && (!state.clientId || !state.connected)) return;
       if (!force && Date.now() - lastRefreshAt < 60 * 1000) return;
       refreshing = true;
       const generation = dataGeneration;
       try {
-        const ok = await ensureFreshToken();
-        if (!state.connected || generation !== dataGeneration) return;
+        const ok = useGas() ? true : await ensureFreshToken();
+        if ((!useGas() && !state.connected) || generation !== dataGeneration) return;
         if (!ok) {
           syncStatus.textContent = '自動更新が止まっています。設定の「Google連携 / 更新」を押してください';
           googleStatusText.textContent = '自動で再認証できませんでした。「Google連携 / 更新」を押してください。';
@@ -3318,7 +3402,7 @@
           const ok = await fetchMonthEvents(dt.getFullYear(), dt.getMonth(), true);
           if (!ok) allOk = false;
         }
-        if (!state.connected || generation !== dataGeneration) return;
+        if ((!useGas() && !state.connected) || generation !== dataGeneration) return;
         updateEventsInDOM();
         if (allOk) {
           lastRefreshAt = Date.now();
@@ -3372,6 +3456,16 @@
     });
 
     async function autoConnect() {
+      if (useGas()) {
+        try {
+          await fetchCalendarList();
+          gasStatusText.textContent = 'GAS中継で接続しています。';
+        } catch (e) {
+          gasStatusText.textContent = 'GAS中継に接続できませんでした。URLと合言葉を確認してください。';
+        }
+        await refreshEvents(true);
+        return;
+      }
       if (!state.clientId || !state.connected) return;
       for (let i = 0; i < 50 && !(window.google && google.accounts && google.accounts.oauth2); i++) {
         await new Promise((r) => setTimeout(r, 200));
@@ -3400,6 +3494,7 @@
 
     syncStatus.style.cursor = 'pointer';
     syncStatus.addEventListener('click', async () => {
+      if (useGas()) { refreshEvents(true); return; }
       if (!state.clientId || !state.connected) return;
       if (state.accessToken && state.tokenExpiresAt - Date.now() > 5 * 60 * 1000) return;
       try {
@@ -3410,6 +3505,31 @@
       } catch (e) {
         if (e && e.message === 'logged out') return;
         syncStatus.textContent = '連携できませんでした。設定の「Google連携 / 更新」を押してください';
+      }
+    });
+
+    gasConnectBtn.addEventListener('click', async () => {
+      const url = gasUrlInput.value.trim();
+      const key = gasKeyInput.value.trim();
+      if (!url || !key) {
+        gasStatusText.textContent = '中継URLと合言葉を入力してください。';
+        return;
+      }
+      state.gasUrl = url;
+      state.gasKey = key;
+      localStorage.setItem(STORAGE_KEYS.gasUrl, url);
+      localStorage.setItem(STORAGE_KEYS.gasKey, key);
+      gasStatusText.textContent = '接続中...';
+      try {
+        await fetchCalendarList();
+        state.connected = true;
+        localStorage.setItem(STORAGE_KEYS.connected, 'true');
+        state.fetchedMonths.clear();
+        state.fetchedAt = {};
+        gasStatusText.textContent = 'GAS中継で接続しました。再連携は不要です。';
+        await refreshEvents(true);
+      } catch (e) {
+        gasStatusText.textContent = '接続できませんでした。URLと合言葉、デプロイ設定を確認してください。';
       }
     });
 
