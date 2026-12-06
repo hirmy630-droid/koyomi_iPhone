@@ -1212,6 +1212,7 @@
           <button class="action-btn" id="gasConnectBtn" type="button">GAS中継で接続</button>
         </div>
         <div id="gasStatusText" class="status-note"></div>
+        <div id="directConnectWrap">
         <input
           type="text"
           id="clientIdInput"
@@ -1224,8 +1225,9 @@
           <button class="action-btn danger" id="googleLogoutBtn" type="button" style="display:none;">連携解除</button>
         </div>
         <div id="googleStatusText" class="status-note"></div>
+        </div>
         <div id="calendarChoicesWrap"></div>
-        <details class="help-details">
+        <details class="help-details" id="directHelpDetails">
           <summary>クライアントIDの取得方法</summary>
           <ol>
             <li>Google Cloud Consoleでプロジェクトを作成し「Google Calendar API」を有効化します。</li>
@@ -1414,6 +1416,8 @@
     const gasKeyInput = document.getElementById('gasKeyInput');
     const gasConnectBtn = document.getElementById('gasConnectBtn');
     const gasStatusText = document.getElementById('gasStatusText');
+    const directConnectWrap = document.getElementById('directConnectWrap');
+    const directHelpDetails = document.getElementById('directHelpDetails');
     const clientIdInput = document.getElementById('clientIdInput');
     const googleConnectBtn = document.getElementById('googleConnectBtn');
     const googleLogoutBtn = document.getElementById('googleLogoutBtn');
@@ -2001,6 +2005,12 @@
     // --- GAS relay ---
     function useGas() {
       return !!(state.gasUrl && state.gasKey);
+    }
+    function updateDirectConnectVisibility() {
+      const hide = useGas();
+      directConnectWrap.style.display = hide ? 'none' : '';
+      directHelpDetails.style.display = hide ? 'none' : '';
+      if (hide) googleStatusText.textContent = '';
     }
     async function gasRequest(action, payload) {
       const ctrl = new AbortController();
@@ -2861,6 +2871,7 @@
       clientIdInput.value = state.clientId;
       gasUrlInput.value = state.gasUrl;
       gasKeyInput.value = state.gasKey;
+      updateDirectConnectVisibility();
       googleLogoutBtn.style.display = state.connected ? 'inline-block' : 'none';
       applyFontSizes();
       renderCalendarChoices();
@@ -3456,6 +3467,7 @@
     });
 
     async function autoConnect() {
+      updateDirectConnectVisibility();
       if (useGas()) {
         try {
           await fetchCalendarList();
@@ -3527,6 +3539,7 @@
         state.fetchedMonths.clear();
         state.fetchedAt = {};
         gasStatusText.textContent = 'GAS中継で接続しました。再連携は不要です。';
+        updateDirectConnectVisibility();
         await refreshEvents(true);
       } catch (e) {
         gasStatusText.textContent = '接続できませんでした。URLと合言葉、デプロイ設定を確認してください。';
