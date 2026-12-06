@@ -1236,7 +1236,9 @@
       scheduleCalendars: 'cal_schedule_calendars',
       calendarsMeta: 'cal_calendars_meta',
       fontSizes: 'cal_font_sizes',
-      scopeVersion: 'cal_scope_version'
+      scopeVersion: 'cal_scope_version',
+      eventsCache: 'cal_events_cache',
+      lastUpdated: 'cal_last_updated'
     };
 
     const DEFAULT_FONTS = {
@@ -1311,10 +1313,37 @@
       })(),
       accessToken: null,
       tokenExpiresAt: 0,
-      eventsByMonth: {},
+      // Show the previous session's events immediately; the refresh
+      // replaces them when it completes (fetchedMonths stays empty so
+      // the cache never counts as fresh).
+      eventsByMonth: (() => {
+        const v = safeParseJSON(localStorage.getItem(STORAGE_KEYS.eventsCache), {});
+        if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+        const out = {};
+        Object.keys(v).forEach((k) => {
+          if (!/^\d{4}-\d{2}$/.test(k) || !Array.isArray(v[k])) return;
+          out[k] = v[k].filter((ev) => ev && typeof ev.calId === 'string' &&
+            typeof ev.title === 'string' && typeof ev.day === 'number');
+        });
+        return out;
+      })(),
       fetchedMonths: new Set(),
       fetchedAt: {}
     };
+
+    function persistEventsCache() {
+      try {
+        const now = new Date();
+        const keep = {};
+        Object.keys(state.eventsByMonth).forEach((k) => {
+          const y = Number(k.slice(0, 4));
+          const m = Number(k.slice(5, 7)) - 1;
+          const diff = (y - now.getFullYear()) * 12 + (m - now.getMonth());
+          if (diff >= -2 && diff <= 7) keep[k] = state.eventsByMonth[k];
+        });
+        localStorage.setItem(STORAGE_KEYS.eventsCache, JSON.stringify(keep));
+      } catch (e) { /* quota exceeded: cache is best-effort */ }
+    }
 
     const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
     const WEEKDAYS_FULL = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
@@ -3116,6 +3145,7 @@
       state.eventsByMonth[monthKey] = collected;
       state.fetchedMonths.add(monthKey);
       state.fetchedAt[monthKey] = Date.now();
+      persistEventsCache();
       return true;
     }
 
@@ -3277,6 +3307,7 @@
         if (allOk) {
           lastRefreshAt = Date.now();
           const now = new Date();
+          localStorage.setItem(STORAGE_KEYS.lastUpdated, String(now.getTime()));
           syncStatus.textContent = `最終更新 ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
         } else {
           syncStatus.textContent = '予定の取得に失敗しました（表示中の予定はそのままです）';
@@ -3400,6 +3431,8 @@
       state.connected = false;
       localStorage.setItem(STORAGE_KEYS.connected, 'false');
       state.eventsByMonth = {};
+      localStorage.removeItem(STORAGE_KEYS.eventsCache);
+      localStorage.removeItem(STORAGE_KEYS.lastUpdated);
       state.fetchedMonths.clear();
       state.fetchedAt = {};
       googleLogoutBtn.style.display = 'none';
@@ -3425,6 +3458,13 @@
     }
 
     renderFull();
+    if (Object.keys(state.eventsByMonth).length > 0) {
+      const last = Number(localStorage.getItem(STORAGE_KEYS.lastUpdated) || 0);
+      if (last > 0) {
+        const d = new Date(last);
+        syncStatus.textContent = `前回の予定を表示中（最終更新 ${pad2(d.getHours())}:${pad2(d.getMinutes())}）`;
+      }
+    }
     autoConnect();
   </script>
 </body>
