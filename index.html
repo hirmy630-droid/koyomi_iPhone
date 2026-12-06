@@ -2812,7 +2812,7 @@
       }
     }
 
-    function goToday() {
+    function goToday(instant) {
       cancelPendingDetail();
       const now = new Date();
       state.activeYear = now.getFullYear();
@@ -2822,7 +2822,7 @@
         state.monthOffsets = [];
         for (let o = -3; o <= 6; o++) state.monthOffsets.push(o);
         renderFull();
-        refreshEvents(true);
+        refreshEvents(!instant);
         return;
       }
 
@@ -2830,7 +2830,7 @@
         const wrap = document.getElementById('scheduleGridWrap');
         const target = document.querySelector('#scheduleGrid .sched-month-block[data-offset="0"]');
         if (wrap && target) {
-          wrap.scrollTo?.({ top: target.offsetTop, behavior: 'smooth' });
+          wrap.scrollTo?.({ top: target.offsetTop, behavior: instant ? 'auto' : 'smooth' });
         } else {
           renderFull();
         }
@@ -2838,12 +2838,12 @@
         const scrollWrap = document.getElementById('verticalMonthsScroll');
         const target = scrollWrap && scrollWrap.querySelector('.month-section[data-offset="0"]');
         if (scrollWrap && target) {
-          scrollWrap.scrollTo?.({ top: target.offsetTop, behavior: 'smooth' });
+          scrollWrap.scrollTo?.({ top: target.offsetTop, behavior: instant ? 'auto' : 'smooth' });
         } else {
           renderFull();
         }
       }
-      refreshEvents(true);
+      refreshEvents(!instant);
     }
 
     let flipping = false;
@@ -3615,7 +3615,14 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         checkDayRollover();
-        refreshEvents(false);
+        // Returning to the app always starts from today's month,
+        // even if it was left scrolled to another month.
+        // (Skip while a modal is open so editing is not disturbed.)
+        if (document.querySelector('.modal-backdrop.open')) {
+          refreshEvents(false);
+        } else {
+          goToday(true);
+        }
       }
     });
     window.addEventListener('focus', () => {
