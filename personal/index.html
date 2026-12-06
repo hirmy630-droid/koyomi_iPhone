@@ -1613,7 +1613,7 @@
       let gap = 0;
       if (standalone && window.screen && window.screen.height > window.innerHeight) {
         gap = window.screen.height - window.innerHeight;
-        if (gap > 120) gap = 0;
+        gap = Math.min(gap, 54);
       }
       document.documentElement.style.setProperty('--viewport-gap', gap + 'px');
     }
