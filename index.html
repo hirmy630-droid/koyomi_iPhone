@@ -28,6 +28,7 @@
       --dock-border: rgba(255, 255, 255, 0.14);
       --accent: #3b82f6;
       --border: rgba(255, 255, 255, 0.1);
+      --row-line: rgba(255, 255, 255, 0.12);
       --danger: #ef4444;
     }
 
@@ -46,6 +47,7 @@
       --dock-border: rgba(0, 0, 0, 0.1);
       --accent: #2563eb;
       --border: rgba(0, 0, 0, 0.1);
+      --row-line: rgba(0, 0, 0, 0.1);
     }
 
     * {
@@ -130,12 +132,14 @@
       text-align: center;
       font-size: 18px;
       font-weight: 400;
-      margin-bottom: 6px;
+      padding-bottom: 6px;
+      margin-bottom: 0;
+      border-bottom: 1px solid var(--row-line);
     }
 
     .two-month-mode .weekdays {
       font-size: 14px;
-      margin-bottom: 3px;
+      padding-bottom: 4px;
     }
 
     .weekdays .sun { color: var(--sun); }
@@ -144,12 +148,8 @@
     .days-grid {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
-      row-gap: 4px;
+      row-gap: 0;
       text-align: center;
-    }
-
-    .two-month-mode .days-grid {
-      row-gap: 1px;
     }
 
     .day-cell {
@@ -158,16 +158,31 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      height: 44px;
+      height: 46px;
       font-size: 26px;
       font-weight: 400;
       line-height: 1;
-      border-radius: 10px;
+      border-bottom: 1px solid var(--row-line);
     }
 
     .two-month-mode .day-cell {
-      height: 31px;
+      height: 32px;
       font-size: 20px;
+    }
+
+    .day-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 34px;
+      border-radius: 10px;
+    }
+
+    .two-month-mode .day-num {
+      width: 30px;
+      height: 26px;
+      border-radius: 8px;
     }
 
     .day-cell.other-month {
@@ -188,7 +203,7 @@
       color: var(--sat);
     }
 
-    .day-cell.today {
+    .day-cell.today .day-num {
       background: var(--today-bg);
       box-shadow: inset 0 0 0 1.5px var(--today-border);
       font-weight: 600;
@@ -666,17 +681,14 @@
       return String(n).padStart(2, '0');
     }
 
-    function getWareki(year, month1) {
+    function getWarekiShort(year, month1) {
       if (year > 2019 || (year === 2019 && month1 >= 5)) {
-        const r = year - 2018;
-        return r === 1 ? '令和元年' : `令和${r}年`;
+        return `R${year - 2018}`;
       }
       if (year > 1989 || (year === 1989 && month1 >= 1)) {
-        const h = year - 1988;
-        return h === 1 ? '平成元年' : `平成${h}年`;
+        return `H${year - 1988}`;
       }
-      const s = year - 1925;
-      return `昭和${s}年`;
+      return `S${year - 1925}`;
     }
 
     function nthWeekdayOfMonth(year, month0, weekday, nth) {
@@ -790,7 +802,7 @@
 
       const header = document.createElement('div');
       header.className = 'cal-header';
-      const wareki = getWareki(year, month0 + 1);
+      const wareki = getWarekiShort(year, month0 + 1);
       if (isCurrentMonth && isPrimary) {
         header.textContent = `${year}年${pad2(month0 + 1)}月${pad2(today.getDate())}日（${wareki}）`;
       } else {
@@ -822,15 +834,22 @@
         cell.className = 'day-cell';
         const col = i % 7;
 
+        const numSpan = document.createElement('span');
+        numSpan.className = 'day-num';
+
         if (i < firstDay) {
-          cell.textContent = prevMonthDays - firstDay + 1 + i;
+          numSpan.textContent = prevMonthDays - firstDay + 1 + i;
           cell.classList.add('other-month');
+          cell.appendChild(numSpan);
         } else if (i >= firstDay + daysInMonth) {
-          cell.textContent = i - (firstDay + daysInMonth) + 1;
+          numSpan.textContent = i - (firstDay + daysInMonth) + 1;
           cell.classList.add('other-month');
+          cell.appendChild(numSpan);
         } else {
           const day = i - firstDay + 1;
-          cell.textContent = day;
+          numSpan.textContent = day;
+          cell.appendChild(numSpan);
+
           const dateKey = `${monthKey}-${pad2(day)}`;
           if (col === 0) cell.classList.add('sun');
           if (col === 6) cell.classList.add('sat');
