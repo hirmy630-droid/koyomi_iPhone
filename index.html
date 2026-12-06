@@ -1105,6 +1105,27 @@
       font-size: 16px;
     }
 
+    #editorRecurrenceWeekdays {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .weekday-toggle {
+      flex: 1;
+      padding: 8px 0;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface, transparent);
+      color: inherit;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .weekday-toggle.active {
+      background: #2f6fed;
+      border-color: #2f6fed;
+      color: #fff;
+      font-weight: 700;
+    }
     .allday-row {
       display: flex;
       align-items: center;
@@ -1220,6 +1241,48 @@
         <input class="text-input" id="editorEndTimeInput" type="time">
       </div>
 
+      <div id="editorRecurrenceWrap" style="display:none;">
+        <label class="editor-label" for="editorRecurrenceSelect">繰り返し</label>
+        <select class="text-input" id="editorRecurrenceSelect">
+          <option value="none">なし</option>
+          <option value="daily">毎日（日）</option>
+          <option value="weekly">毎週（曜日）</option>
+          <option value="monthly">毎月（月）</option>
+          <option value="yearly">毎年（年）</option>
+          <option value="custom">カスタム</option>
+        </select>
+        <div id="editorRecurrenceWeekdays" style="display:none;">
+          <button class="weekday-toggle" type="button" data-day="SU">日</button>
+          <button class="weekday-toggle" type="button" data-day="MO">月</button>
+          <button class="weekday-toggle" type="button" data-day="TU">火</button>
+          <button class="weekday-toggle" type="button" data-day="WE">水</button>
+          <button class="weekday-toggle" type="button" data-day="TH">木</button>
+          <button class="weekday-toggle" type="button" data-day="FR">金</button>
+          <button class="weekday-toggle" type="button" data-day="SA">土</button>
+        </div>
+        <div id="editorRecurrenceCustom" style="display:none;">
+          <div class="editor-row" style="margin-top:8px;">
+            <input class="text-input" id="editorRecurrenceInterval" type="number" min="1" max="999" value="1">
+            <select class="text-input" id="editorRecurrenceUnit">
+              <option value="DAILY">日ごと</option>
+              <option value="WEEKLY">週ごと</option>
+              <option value="MONTHLY">月ごと</option>
+              <option value="YEARLY">年ごと</option>
+            </select>
+          </div>
+        </div>
+        <div id="editorRecurrenceEnd" style="display:none;">
+          <label class="editor-label" for="editorRecurrenceEndSelect">繰り返しの終了</label>
+          <select class="text-input" id="editorRecurrenceEndSelect">
+            <option value="none">終了しない</option>
+            <option value="count">回数で終了</option>
+            <option value="until">日付で終了</option>
+          </select>
+          <input class="text-input" id="editorRecurrenceCount" type="number" min="1" max="9999" value="10" style="display:none;margin-top:8px;">
+          <input class="text-input" id="editorRecurrenceUntil" type="date" style="display:none;margin-top:8px;">
+        </div>
+      </div>
+
       <div class="status-note" id="editorStatusText"></div>
 
       <div class="editor-actions">
@@ -1254,7 +1317,12 @@
         </div>
         <div class="segmented">
           <button class="seg-btn" id="newEventAllDayBtn" type="button">終日</button>
-          <button class="seg-btn" id="newEventTimedBtn" type="button">時刻指定（9:00〜10:00）</button>
+          <button class="seg-btn" id="newEventTimedBtn" type="button">時刻指定</button>
+        </div>
+        <div class="editor-row" id="newEventTimeRow" style="margin-top:8px;">
+          <input class="text-input" id="newEventStartTimeInput" type="time">
+          <span style="align-self:center;">〜</span>
+          <input class="text-input" id="newEventEndTimeInput" type="time">
         </div>
       </div>
 
@@ -1374,7 +1442,9 @@
       tokenExpiresAt: 'cal_token_expires_at',
       gasUrl: 'cal_gas_url',
       gasKey: 'cal_gas_key',
-      newEventDefault: 'cal_new_event_default'
+      newEventDefault: 'cal_new_event_default',
+      newEventStartTime: 'cal_new_event_start_time',
+      newEventEndTime: 'cal_new_event_end_time'
     };
 
     const DEFAULT_FONTS = {
@@ -1431,6 +1501,8 @@
       monthOffsets: initialOffsets,
       theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
       newEventDefault: localStorage.getItem(STORAGE_KEYS.newEventDefault) === 'allday' ? 'allday' : 'timed',
+      newEventStartTime: /^\d{2}:\d{2}$/.test(localStorage.getItem(STORAGE_KEYS.newEventStartTime) || '') ? localStorage.getItem(STORAGE_KEYS.newEventStartTime) : '09:00',
+      newEventEndTime: /^\d{2}:\d{2}$/.test(localStorage.getItem(STORAGE_KEYS.newEventEndTime) || '') ? localStorage.getItem(STORAGE_KEYS.newEventEndTime) : '10:00',
       viewMode: savedViewMode === 'schedule' ? 'schedule' : 'single',
       clientId: localStorage.getItem(STORAGE_KEYS.clientId) || '',
       gasUrl: localStorage.getItem(STORAGE_KEYS.gasUrl) || '',
@@ -1530,6 +1602,19 @@
     const themeDarkBtn = document.getElementById('themeDarkBtn');
     const newEventAllDayBtn = document.getElementById('newEventAllDayBtn');
     const newEventTimedBtn = document.getElementById('newEventTimedBtn');
+    const newEventTimeRow = document.getElementById('newEventTimeRow');
+    const newEventStartTimeInput = document.getElementById('newEventStartTimeInput');
+    const newEventEndTimeInput = document.getElementById('newEventEndTimeInput');
+    const editorRecurrenceWrap = document.getElementById('editorRecurrenceWrap');
+    const editorRecurrenceSelect = document.getElementById('editorRecurrenceSelect');
+    const editorRecurrenceWeekdays = document.getElementById('editorRecurrenceWeekdays');
+    const editorRecurrenceCustom = document.getElementById('editorRecurrenceCustom');
+    const editorRecurrenceInterval = document.getElementById('editorRecurrenceInterval');
+    const editorRecurrenceUnit = document.getElementById('editorRecurrenceUnit');
+    const editorRecurrenceEnd = document.getElementById('editorRecurrenceEnd');
+    const editorRecurrenceEndSelect = document.getElementById('editorRecurrenceEndSelect');
+    const editorRecurrenceCount = document.getElementById('editorRecurrenceCount');
+    const editorRecurrenceUntil = document.getElementById('editorRecurrenceUntil');
     const themeLightBtn = document.getElementById('themeLightBtn');
     const gasUrlInput = document.getElementById('gasUrlInput');
     const gasKeyInput = document.getElementById('gasKeyInput');
@@ -1713,6 +1798,7 @@
       themeLightBtn.classList.toggle('active', isLight);
       newEventAllDayBtn.classList.toggle('active', state.newEventDefault === 'allday');
       newEventTimedBtn.classList.toggle('active', state.newEventDefault !== 'allday');
+      newEventTimeRow.style.display = state.newEventDefault === 'allday' ? 'none' : '';
       themeColorMeta.setAttribute('content', isLight ? '#f6f6f8' : '#121212');
     }
 
@@ -2242,6 +2328,7 @@
       editingEvent = ev;
       creatingEvent = false;
       editorModalTitle.textContent = '予定の編集';
+      editorRecurrenceWrap.style.display = 'none';
       editorCalendarSelectWrap.style.display = 'none';
       editorCalendarName.style.display = '';
       editorDeleteBtn.style.display = '';
@@ -2290,13 +2377,25 @@
       const primary = list.find((c) => c.primary);
       if (primary) editorCalendarSelect.value = primary.id;
       editorCalendarSelectWrap.style.display = list.length > 0 ? '' : 'none';
+      editorRecurrenceWrap.style.display = '';
+      editorRecurrenceSelect.value = 'none';
+      editorRecurrenceInterval.value = '1';
+      editorRecurrenceUnit.value = 'DAILY';
+      editorRecurrenceEndSelect.value = 'none';
+      editorRecurrenceCount.value = '10';
+      editorRecurrenceUntil.value = '';
+      const startWeekday = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][new Date(year, month0, day).getDay()];
+      editorRecurrenceWeekdays.querySelectorAll('.weekday-toggle').forEach((b) => {
+        b.classList.toggle('active', b.dataset.day === startWeekday);
+      });
+      syncRecurrenceUI();
       const dateStr = `${year}-${pad2(month0 + 1)}-${pad2(day)}`;
       editorTitleInput.value = '';
       editorAllDayInput.checked = state.newEventDefault === 'allday';
       editorStartDateInput.value = dateStr;
       editorEndDateInput.value = dateStr;
-      editorStartTimeInput.value = '09:00';
-      editorEndTimeInput.value = '10:00';
+      editorStartTimeInput.value = state.newEventStartTime;
+      editorEndTimeInput.value = state.newEventEndTime;
       syncEditorAllDay();
       editorStatusText.textContent = list.length > 0 ? '' : 'カレンダー一覧が取得できていません。更新してから再度お試しください。';
       eventEditorModal.classList.add('open');
@@ -2369,6 +2468,9 @@
         if (!(await ensureWriteConsent())) throw new Error('auth');
         if (creatingEvent) {
           const resource = { summary: title, start: startObj, end: endObj };
+          const rrule = buildRecurrenceRule(startDate, allDay);
+          if (rrule && rrule.error) { editorStatusText.textContent = rrule.error; editorBusy = false; editorSaveBtn.disabled = false; editorDeleteBtn.disabled = false; return; }
+          if (rrule) resource.recurrence = [rrule];
           if (useGas()) {
             await gasRequest('createEvent', { calendarId: targetCalendarId, resource });
           } else {
@@ -3319,6 +3421,86 @@
       localStorage.setItem(STORAGE_KEYS.newEventDefault, 'timed');
       applyTheme();
     });
+
+    newEventStartTimeInput.value = state.newEventStartTime;
+    newEventEndTimeInput.value = state.newEventEndTime;
+    function saveNewEventTimes() {
+      if (/^\d{2}:\d{2}$/.test(newEventStartTimeInput.value)) {
+        state.newEventStartTime = newEventStartTimeInput.value;
+        localStorage.setItem(STORAGE_KEYS.newEventStartTime, state.newEventStartTime);
+      }
+      if (/^\d{2}:\d{2}$/.test(newEventEndTimeInput.value)) {
+        state.newEventEndTime = newEventEndTimeInput.value;
+        localStorage.setItem(STORAGE_KEYS.newEventEndTime, state.newEventEndTime);
+      }
+      if (state.newEventEndTime <= state.newEventStartTime) {
+        const parts = state.newEventStartTime.split(':').map(Number);
+        const endMin = Math.min(parts[0] * 60 + parts[1] + 60, 23 * 60 + 59);
+        state.newEventEndTime = `${pad2(Math.floor(endMin / 60))}:${pad2(endMin % 60)}`;
+        newEventEndTimeInput.value = state.newEventEndTime;
+        localStorage.setItem(STORAGE_KEYS.newEventEndTime, state.newEventEndTime);
+      }
+    }
+    newEventStartTimeInput.addEventListener('change', saveNewEventTimes);
+    newEventEndTimeInput.addEventListener('change', saveNewEventTimes);
+
+    function syncRecurrenceUI() {
+      const v = editorRecurrenceSelect.value;
+      const showWeekdays = v === 'weekly' || (v === 'custom' && editorRecurrenceUnit.value === 'WEEKLY');
+      editorRecurrenceWeekdays.style.display = showWeekdays ? 'flex' : 'none';
+      editorRecurrenceCustom.style.display = v === 'custom' ? '' : 'none';
+      editorRecurrenceEnd.style.display = v === 'none' ? 'none' : '';
+      const endV = editorRecurrenceEndSelect.value;
+      editorRecurrenceCount.style.display = endV === 'count' ? '' : 'none';
+      editorRecurrenceUntil.style.display = endV === 'until' ? '' : 'none';
+    }
+    editorRecurrenceSelect.addEventListener('change', syncRecurrenceUI);
+    editorRecurrenceUnit.addEventListener('change', syncRecurrenceUI);
+    editorRecurrenceEndSelect.addEventListener('change', syncRecurrenceUI);
+    editorRecurrenceWeekdays.addEventListener('click', (e) => {
+      const btn = e.target.closest('.weekday-toggle');
+      if (btn) btn.classList.toggle('active');
+    });
+
+    // Returns an RRULE string, null for no recurrence, or { error } on bad input.
+    function buildRecurrenceRule(startDate, allDay) {
+      const v = editorRecurrenceSelect.value;
+      if (v === 'none') return null;
+      let freq;
+      let interval = 1;
+      if (v === 'custom') {
+        freq = editorRecurrenceUnit.value;
+        interval = parseInt(editorRecurrenceInterval.value, 10);
+        if (!interval || interval < 1) return { error: '繰り返しの間隔を1以上で入力してください。' };
+      } else {
+        freq = { daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY', yearly: 'YEARLY' }[v];
+      }
+      let rule = `RRULE:FREQ=${freq}`;
+      if (interval > 1) rule += `;INTERVAL=${interval}`;
+      if (freq === 'WEEKLY') {
+        const days = Array.from(editorRecurrenceWeekdays.querySelectorAll('.weekday-toggle.active'))
+          .map((b) => b.dataset.day);
+        if (days.length > 0) rule += `;BYDAY=${days.join(',')}`;
+      }
+      const endV = editorRecurrenceEndSelect.value;
+      if (endV === 'count') {
+        const count = parseInt(editorRecurrenceCount.value, 10);
+        if (!count || count < 1) return { error: '繰り返しの回数を1以上で入力してください。' };
+        rule += `;COUNT=${count}`;
+      } else if (endV === 'until') {
+        const until = editorRecurrenceUntil.value;
+        if (!until) return { error: '繰り返しの終了日を入力してください。' };
+        if (until < startDate) return { error: '繰り返しの終了日は開始日以降にしてください。' };
+        if (allDay) {
+          rule += `;UNTIL=${until.replace(/-/g, '')}`;
+        } else {
+          const d = new Date(`${until}T23:59:59+09:00`);
+          const iso = d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+          rule += `;UNTIL=${iso}`;
+        }
+      }
+      return rule;
+    }
 
     themeLightBtn.addEventListener('click', () => {
       state.theme = 'light';
