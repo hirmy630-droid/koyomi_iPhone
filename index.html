@@ -1238,7 +1238,9 @@
       fontSizes: 'cal_font_sizes',
       scopeVersion: 'cal_scope_version',
       eventsCache: 'cal_events_cache',
-      lastUpdated: 'cal_last_updated'
+      lastUpdated: 'cal_last_updated',
+      accessToken: 'cal_access_token',
+      tokenExpiresAt: 'cal_token_expires_at'
     };
 
     const DEFAULT_FONTS = {
@@ -1311,8 +1313,15 @@
         return !!localStorage.getItem(STORAGE_KEYS.clientId) &&
           (legacySelected.length > 0 || safeParseStringArray(savedScheduleCals).length > 0);
       })(),
-      accessToken: null,
-      tokenExpiresAt: 0,
+      // Restore the previous access token while it is still valid:
+      // silent re-auth often fails in the iOS home-screen app because
+      // the Google session cookie is not shared with Safari.
+      accessToken: (() => {
+        const exp = Number(localStorage.getItem(STORAGE_KEYS.tokenExpiresAt) || 0);
+        return exp - Date.now() > 60 * 1000
+          ? (localStorage.getItem(STORAGE_KEYS.accessToken) || null) : null;
+      })(),
+      tokenExpiresAt: Number(localStorage.getItem(STORAGE_KEYS.tokenExpiresAt) || 0),
       // Show the previous session's events immediately; the refresh
       // replaces them when it completes (fetchedMonths stays empty so
       // the cache never counts as fresh).
@@ -3052,6 +3061,9 @@
             });
             if (res.status === 401) {
               state.tokenExpiresAt = 0;
+              state.accessToken = null;
+              localStorage.removeItem(STORAGE_KEYS.accessToken);
+              localStorage.removeItem(STORAGE_KEYS.tokenExpiresAt);
               throw new Error('unauthorized');
             }
             if (!res.ok) throw new Error(`http ${res.status}`);
@@ -3202,6 +3214,10 @@
             }
             state.accessToken = resp.access_token;
             state.tokenExpiresAt = Date.now() + (resp.expires_in || 3600) * 1000;
+            try {
+              localStorage.setItem(STORAGE_KEYS.accessToken, state.accessToken);
+              localStorage.setItem(STORAGE_KEYS.tokenExpiresAt, String(state.tokenExpiresAt));
+            } catch (e) { /* best effort */ }
             state.connected = true;
             localStorage.setItem(STORAGE_KEYS.connected, 'true');
             googleLogoutBtn.style.display = 'inline-block';
@@ -3266,7 +3282,7 @@
         await requestToken('', 15000);
         return true;
       } catch (e) {
-        return false;
+        return !!(state.accessToken && state.tokenExpiresAt - Date.now() > 30 * 1000);
       }
     }
 
@@ -3361,14 +3377,18 @@
         await new Promise((r) => setTimeout(r, 200));
       }
       if (!(window.google && google.accounts && google.accounts.oauth2)) return;
-      try {
-        await requestToken('', 15000);
+      if (state.accessToken && state.tokenExpiresAt - Date.now() > 60 * 1000) {
         googleStatusText.textContent = 'Googleカレンダーと連携しました。';
-      } catch (e) {
-        if (e && e.message === 'logged out') return;
-        syncStatus.textContent = 'Googleカレンダー未連携（設定から連携してください）';
-        googleStatusText.textContent = '自動連携できませんでした。「Google連携 / 更新」を押してください。';
-        return;
+      } else {
+        try {
+          await requestToken('', 15000);
+          googleStatusText.textContent = 'Googleカレンダーと連携しました。';
+        } catch (e) {
+          if (e && e.message === 'logged out') return;
+          syncStatus.textContent = '未連携です。この表示をタップすると連携できます';
+          googleStatusText.textContent = '自動連携できませんでした。「Google連携 / 更新」を押してください。';
+          return;
+        }
       }
       try {
         await fetchCalendarList();
@@ -3377,6 +3397,21 @@
       }
       await refreshEvents(true);
     }
+
+    syncStatus.style.cursor = 'pointer';
+    syncStatus.addEventListener('click', async () => {
+      if (!state.clientId || !state.connected) return;
+      if (state.accessToken && state.tokenExpiresAt - Date.now() > 5 * 60 * 1000) return;
+      try {
+        await requestToken('consent', undefined, currentScope());
+        googleStatusText.textContent = 'Googleカレンダーと連携しました。';
+        try { await fetchCalendarList(); } catch (e) { /* keep previous settings */ }
+        await refreshEvents(true);
+      } catch (e) {
+        if (e && e.message === 'logged out') return;
+        syncStatus.textContent = '連携できませんでした。設定の「Google連携 / 更新」を押してください';
+      }
+    });
 
     googleConnectBtn.addEventListener('click', async () => {
       const cid = clientIdInput.value.trim();
@@ -3389,6 +3424,8 @@
         dataGeneration++;
         state.accessToken = null;
         state.tokenExpiresAt = 0;
+        localStorage.removeItem(STORAGE_KEYS.accessToken);
+        localStorage.removeItem(STORAGE_KEYS.tokenExpiresAt);
       }
       state.clientId = cid;
       localStorage.setItem(STORAGE_KEYS.clientId, cid);
@@ -3428,6 +3465,8 @@
       }
       state.accessToken = null;
       state.tokenExpiresAt = 0;
+      localStorage.removeItem(STORAGE_KEYS.accessToken);
+      localStorage.removeItem(STORAGE_KEYS.tokenExpiresAt);
       state.connected = false;
       localStorage.setItem(STORAGE_KEYS.connected, 'false');
       state.eventsByMonth = {};
