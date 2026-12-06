@@ -302,6 +302,25 @@
       display: block;
     }
 
+    .day-dots {
+      position: absolute;
+      left: 50%;
+      bottom: 3px;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 3px;
+      pointer-events: none;
+    }
+    .day-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+    .agenda-heading {
+      font-size: var(--normal-event-size);
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
     .agenda-empty {
       font-size: var(--normal-event-size);
       color: var(--text-muted);
@@ -1387,7 +1406,7 @@
     const initialOffsets = [];
     for (let o = -3; o <= 6; o++) initialOffsets.push(o);
 
-    const agendaOpenMonths = new Set();
+    const agendaOpenDays = new Map(); // monthKey -> selected dateKey
     const state = {
       activeYear: nowInit.getFullYear(),
       activeMonth: nowInit.getMonth(),
@@ -1728,19 +1747,18 @@
       return `${ev.fullStartMonth + 1}月${pad2(ev.fullStartDay)}日〜${ev.fullEndMonth + 1}月${pad2(ev.fullEndDay)}日`;
     }
 
-    function populateMonthAgenda(agendaWrap, year, month0) {
+    function populateMonthAgenda(agendaWrap, year, month0, selectedDate) {
       agendaWrap.innerHTML = '';
       const holidays = getJapaneseHolidays(year);
-      const monthPrefix = `${year}-${pad2(month0 + 1)}-`;
       const items = [];
 
       Object.keys(holidays).forEach((k) => {
-        if (k.startsWith(monthPrefix)) {
+        if (k === selectedDate) {
           const day = parseInt(k.slice(8, 10), 10);
           items.push({
             sortDay: day,
             sortOrder: 0,
-            dateLabel: `${pad2(day)}日`,
+            dateLabel: '祝日',
             title: holidays[k],
             isHoliday: true
           });
@@ -1748,7 +1766,8 @@
       });
 
       // Group multi-day events into 1 row per event
-      const rawEvents = getEventsForMode(year, month0, 'normal');
+      const rawEvents = getEventsForMode(year, month0, 'normal')
+        .filter((ev) => ev.date === selectedDate);
       const seenKeys = new Set();
       rawEvents.forEach((ev) => {
         const key = ev.eventKey || `${ev.calId}::${ev.date}::${ev.title}`;
@@ -1760,7 +1779,9 @@
           sortDay,
           sortOrder: 1,
           startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
-          dateLabel: formatNormalEventDate(ev, year, month0),
+          dateLabel: ev.isMultiDay
+            ? formatNormalEventDate(ev, year, month0)
+            : (ev.isAllDay ? '終日' : formatMinutes(ev.startMinutes)),
           title: ev.title,
           color: ev.color,
           isHoliday: false,
@@ -1769,6 +1790,15 @@
       });
 
       items.sort((a, b) => a.sortDay - b.sortDay || a.sortOrder - b.sortOrder || (a.startMinutes || -1) - (b.startMinutes || -1));
+
+      if (selectedDate) {
+        const heading = document.createElement('div');
+        heading.className = 'agenda-heading';
+        const selDay = parseInt(selectedDate.slice(8, 10), 10);
+        const selDow = WEEKDAYS[new Date(year, month0, selDay).getDay()];
+        heading.textContent = `${month0 + 1}月${selDay}日（${selDow}）`;
+        agendaWrap.appendChild(heading);
+      }
 
       const ul = document.createElement('ul');
       ul.className = 'agenda-list';
@@ -1811,6 +1841,31 @@
       agendaWrap.appendChild(ul);
     }
 
+    function refreshDayDots(section, year, month0) {
+      const colorsByDate = new Map();
+      getEventsForMode(year, month0, 'normal').forEach((ev) => {
+        if (!colorsByDate.has(ev.date)) colorsByDate.set(ev.date, []);
+        const colors = colorsByDate.get(ev.date);
+        const color = ev.color || '#3b82f6';
+        if (!colors.includes(color) && colors.length < 4) colors.push(color);
+      });
+      section.querySelectorAll('.day-cell[data-date]').forEach((cell) => {
+        const old = cell.querySelector('.day-dots');
+        if (old) old.remove();
+        const colors = colorsByDate.get(cell.dataset.date);
+        if (!colors || colors.length === 0) return;
+        const dots = document.createElement('span');
+        dots.className = 'day-dots';
+        colors.forEach((color) => {
+          const dot = document.createElement('span');
+          dot.className = 'day-dot';
+          dot.style.background = color;
+          dots.appendChild(dot);
+        });
+        cell.appendChild(dots);
+      });
+    }
+
     function buildSingleMonthSection(year, month0, offset) {
       const today = new Date();
       const isCurrentMonth = year === today.getFullYear() && month0 === today.getMonth();
@@ -1818,7 +1873,7 @@
       const monthKey = `${year}-${pad2(month0 + 1)}`;
 
       const section = document.createElement('section');
-      section.className = 'month-section' + (agendaOpenMonths.has(monthKey) ? ' agenda-open' : '');
+      section.className = 'month-section' + (agendaOpenDays.has(monthKey) ? ' agenda-open' : '');
       section.dataset.offset = String(offset);
       section.dataset.year = String(year);
       section.dataset.month = String(month0);
@@ -1876,15 +1931,19 @@
           if (isCurrentMonth && day === today.getDate()) {
             cell.classList.add('today');
           }
+          if (agendaOpenDays.get(monthKey) === dateKey) {
+            cell.classList.add('tapped');
+          }
         }
         grid.appendChild(cell);
       }
 
       section.appendChild(grid);
+      refreshDayDots(section, year, month0);
 
       const agendaWrap = document.createElement('div');
       agendaWrap.className = 'month-agenda';
-      populateMonthAgenda(agendaWrap, year, month0);
+      populateMonthAgenda(agendaWrap, year, month0, agendaOpenDays.get(monthKey));
       section.appendChild(agendaWrap);
 
       return section;
@@ -2830,9 +2889,11 @@
           if (!nearActive(Number(sec.dataset.offset))) return;
           const y = Number(sec.dataset.year);
           const m0 = Number(sec.dataset.month);
+          refreshDayDots(sec, y, m0);
           const agendaWrap = sec.querySelector('.month-agenda');
           if (agendaWrap) {
-            populateMonthAgenda(agendaWrap, y, m0);
+            populateMonthAgenda(agendaWrap, y, m0,
+              agendaOpenDays.get(`${y}-${pad2(m0 + 1)}`));
           }
         });
       }
@@ -2976,7 +3037,7 @@
       }
     }, true);
 
-    // Normal view: tapping a date toggles that month's agenda list.
+    // Normal view: tapping a date shows that day's events below the month.
     // Delayed briefly so a double tap (return to today) does not toggle twice.
     let pendingAgendaToggle = null;
     flipStage.addEventListener('click', (e) => {
@@ -2993,15 +3054,20 @@
       pendingAgendaToggle = setTimeout(() => {
         pendingAgendaToggle = null;
         const monthKey = cell.dataset.date.slice(0, 7);
-        const opening = !section.classList.contains('agenda-open');
+        const dateKey = cell.dataset.date;
+        const closing = agendaOpenDays.get(monthKey) === dateKey;
         section.querySelectorAll('.day-cell.tapped').forEach((c) => c.classList.remove('tapped'));
-        if (opening) {
-          agendaOpenMonths.add(monthKey);
+        if (closing) {
+          agendaOpenDays.delete(monthKey);
+          section.classList.remove('agenda-open');
+        } else {
+          agendaOpenDays.set(monthKey, dateKey);
           section.classList.add('agenda-open');
           cell.classList.add('tapped');
-        } else {
-          agendaOpenMonths.delete(monthKey);
-          section.classList.remove('agenda-open');
+          const y = Number(section.dataset.year);
+          const m0 = Number(section.dataset.month);
+          const agendaWrap = section.querySelector('.month-agenda');
+          if (agendaWrap) populateMonthAgenda(agendaWrap, y, m0, dateKey);
         }
       }, 260);
     });
