@@ -43,25 +43,60 @@
     }
 
     body.light {
-      --bg: #f6f6f8;
-      --surface: #ffffff;
-      --surface-elevated: #ececef;
-      --text: #18181b;
-      --text-muted: #b4b4bc;
-      --text-sub: #666670;
-      --sun: #d92626;
+      --bg: #d3d3db;
+      --surface: #e9e9ee;
+      --surface-elevated: #c6c6d0;
+      --text: #1c1c20;
+      --text-muted: #8b8b95;
+      --text-sub: #54545e;
+      --sun: #c81e1e;
       --sat: #1d4ed8;
-      --today-bg: rgba(24, 24, 27, 0.08);
-      --today-border: rgba(24, 24, 27, 0.45);
-      --dock-bg: rgba(255, 255, 255, 0.9);
-      --dock-border: rgba(0, 0, 0, 0.1);
-      --accent: #2563eb;
-      --border: rgba(0, 0, 0, 0.1);
-      --row-line: rgba(0, 0, 0, 0.1);
-      --grid-line: rgba(0, 0, 0, 0.12);
-      --watermark: rgba(0, 0, 0, 0.06);
-      --holiday-agenda: #d92626;
+      --today-bg: rgba(255, 255, 255, 0.6);
+      --today-border: rgba(58, 58, 68, 0.65);
+      --dock-bg: rgba(205, 205, 214, 0.92);
+      --dock-border: rgba(88, 88, 100, 0.4);
+      --accent: #3f3f47;
+      --border: rgba(70, 70, 82, 0.3);
+      --row-line: rgba(70, 70, 82, 0.26);
+      --grid-line: rgba(70, 70, 82, 0.32);
+      --watermark: rgba(58, 58, 68, 0.1);
+      --holiday-agenda: #c81e1e;
       --holiday-pill-bg: #9f1239;
+      background: linear-gradient(180deg, #e7e7ec 0%, #c9c9d2 45%, #dcdce2 100%);
+    }
+
+    body.light .modal-sheet {
+      background: linear-gradient(180deg, #f0f0f4 0%, #d2d2da 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 -8px 32px rgba(40, 40, 50, 0.35);
+    }
+
+    body.light .dock {
+      background: linear-gradient(180deg, rgba(240, 240, 244, 0.95) 0%, rgba(188, 188, 198, 0.95) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 8px 24px rgba(40, 40, 50, 0.3);
+    }
+
+    body.light .seg-btn {
+      background: linear-gradient(180deg, #f2f2f5 0%, #cfcfd8 100%);
+    }
+
+    body.light .seg-btn.active,
+    body.light .action-btn:not(.danger) {
+      background: linear-gradient(180deg, #6d6d78 0%, #3f3f47 100%);
+      border-color: #3f3f47;
+      color: #ffffff;
+    }
+
+    body.light .text-input {
+      background: rgba(255, 255, 255, 0.65);
+    }
+
+    body.light .weekday-toggle {
+      background: linear-gradient(180deg, #f2f2f5 0%, #cfcfd8 100%);
+    }
+
+    body.light .weekday-toggle.active {
+      background: linear-gradient(180deg, #6d6d78 0%, #3f3f47 100%);
+      border-color: #3f3f47;
     }
 
     * {
@@ -1799,7 +1834,7 @@
       newEventAllDayBtn.classList.toggle('active', state.newEventDefault === 'allday');
       newEventTimedBtn.classList.toggle('active', state.newEventDefault !== 'allday');
       newEventTimeRow.style.display = state.newEventDefault === 'allday' ? 'none' : '';
-      themeColorMeta.setAttribute('content', isLight ? '#f6f6f8' : '#121212');
+      themeColorMeta.setAttribute('content', isLight ? '#d3d3db' : '#121212');
     }
 
     function applyViewMode() {
