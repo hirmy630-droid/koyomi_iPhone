@@ -955,12 +955,30 @@
 
     .day-detail-item {
       display: flex;
-      align-items: center;
-      gap: 10px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
       padding: 10px 12px;
       border-radius: 10px;
       background: var(--surface-elevated);
       font-size: 15px;
+    }
+
+    .day-detail-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .day-detail-title {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .day-detail-new-btn {
+      width: 100%;
+      margin-top: 12px;
     }
 
     .day-detail-bar {
@@ -978,7 +996,7 @@
     }
 
     .day-detail-time {
-      margin-left: auto;
+      margin-left: 14px;
       color: var(--text-sub);
       font-size: 15px;
       white-space: nowrap;
@@ -1018,6 +1036,11 @@
 
     .editor-row .text-input {
       margin-bottom: 0;
+    }
+
+    select.text-input {
+      width: 100%;
+      font-size: 16px;
     }
 
     .allday-row {
@@ -1086,6 +1109,7 @@
         <button class="close-btn" id="closeDayDetailBtn" type="button">閉じる</button>
       </div>
       <ul class="day-detail-list" id="dayDetailList"></ul>
+      <button class="action-btn day-detail-new-btn" id="dayDetailNewBtn" type="button">＋ この日に新規作成</button>
     </div>
   </div>
 
@@ -1093,10 +1117,14 @@
   <div class="modal-backdrop" id="eventEditorModal">
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="予定の編集">
       <div class="modal-header">
-        <h2 class="modal-title">予定の編集</h2>
+        <h2 class="modal-title" id="editorModalTitle">予定の編集</h2>
         <button class="close-btn" id="closeEventEditorBtn" type="button">閉じる</button>
       </div>
       <div class="status-note" id="editorCalendarName"></div>
+      <div id="editorCalendarSelectWrap" style="display:none;">
+        <label class="editor-label" for="editorCalendarSelect">カレンダー</label>
+        <select class="text-input" id="editorCalendarSelect"></select>
+      </div>
       <div class="status-note" id="editorRecurringNote" style="display:none;">繰り返し予定です。変更・削除はこの回だけに適用されます。</div>
 
       <label class="editor-label" for="editorTitleInput">タイトル</label>
@@ -1396,10 +1424,14 @@
     const dayDetailModal = document.getElementById('dayDetailModal');
     const dayDetailTitle = document.getElementById('dayDetailTitle');
     const dayDetailList = document.getElementById('dayDetailList');
+    const dayDetailNewBtn = document.getElementById('dayDetailNewBtn');
     const closeDayDetailBtn = document.getElementById('closeDayDetailBtn');
     const eventEditorModal = document.getElementById('eventEditorModal');
     const closeEventEditorBtn = document.getElementById('closeEventEditorBtn');
+    const editorModalTitle = document.getElementById('editorModalTitle');
     const editorCalendarName = document.getElementById('editorCalendarName');
+    const editorCalendarSelectWrap = document.getElementById('editorCalendarSelectWrap');
+    const editorCalendarSelect = document.getElementById('editorCalendarSelect');
     const editorRecurringNote = document.getElementById('editorRecurringNote');
     const editorTitleInput = document.getElementById('editorTitleInput');
     const editorAllDayInput = document.getElementById('editorAllDayInput');
@@ -1927,6 +1959,7 @@
         .sort((a, b) => (a.startMinutes ?? -1) - (b.startMinutes ?? -1));
 
       dayDetailTitle.textContent = `${year}年${month0 + 1}月${day}日（${w}）`;
+      detailDate = { year, month0, day };
       dayDetailList.innerHTML = '';
 
       if (holidayName) {
@@ -1936,9 +1969,13 @@
         bar.className = 'day-detail-bar';
         bar.style.background = 'var(--holiday-pill-bg)';
         const txt = document.createElement('span');
+        txt.className = 'day-detail-title';
         txt.textContent = holidayName;
-        li.appendChild(bar);
-        li.appendChild(txt);
+        const row = document.createElement('div');
+        row.className = 'day-detail-row';
+        row.appendChild(bar);
+        row.appendChild(txt);
+        li.appendChild(row);
         dayDetailList.appendChild(li);
       }
 
@@ -1950,6 +1987,7 @@
           bar.className = 'day-detail-bar';
           bar.style.background = ev.color || '#3b82f6';
           const txt = document.createElement('span');
+          txt.className = 'day-detail-title';
           txt.textContent = ev.title;
           const time = document.createElement('span');
           time.className = 'day-detail-time';
@@ -1962,17 +2000,24 @@
           } else {
             time.textContent = `${formatMinutes(ev.startMinutes)}〜${formatMinutes(ev.endMinutes)}`;
           }
-          li.appendChild(bar);
-          li.appendChild(txt);
-          li.appendChild(time);
+          const titleRow = document.createElement('div');
+          titleRow.className = 'day-detail-row';
+          titleRow.appendChild(bar);
+          titleRow.appendChild(txt);
+          const subRow = document.createElement('div');
+          subRow.className = 'day-detail-row';
+          subRow.appendChild(time);
           if (ev.eventId) {
             const editBtn = document.createElement('button');
             editBtn.className = 'edit-btn';
             editBtn.type = 'button';
             editBtn.textContent = '編集';
+            editBtn.style.marginLeft = 'auto';
             editBtn.addEventListener('click', () => openEventEditor(ev));
-            li.appendChild(editBtn);
+            subRow.appendChild(editBtn);
           }
+          li.appendChild(titleRow);
+          li.appendChild(subRow);
           dayDetailList.appendChild(li);
         });
       }
@@ -1987,6 +2032,7 @@
       dayDetailModal.classList.add('open');
     }
 
+    let detailDate = null;
     let detailOpenTimer = null;
     function cancelPendingDetail() {
       if (detailOpenTimer !== null) {
@@ -2033,8 +2079,9 @@
       }
     }
 
-    // --- Event editor (edit / delete; recurring = this occurrence only) ---
+    // --- Event editor (create / edit / delete; recurring = this occurrence only) ---
     let editingEvent = null;
+    let creatingEvent = false;
     let editorBusy = false;
 
     function dateInputValue(dt) {
@@ -2064,6 +2111,12 @@
     function openEventEditor(ev) {
       if (!ev || !ev.eventId) return;
       editingEvent = ev;
+      creatingEvent = false;
+      editorModalTitle.textContent = '予定の編集';
+      editorCalendarSelectWrap.style.display = 'none';
+      editorCalendarName.style.display = '';
+      editorDeleteBtn.style.display = '';
+      editorSaveBtn.textContent = '保存';
       const meta = state.calendars.find((c) => c.id === ev.calId);
       editorCalendarName.textContent = meta ? meta.summary : ev.calId;
       editorRecurringNote.style.display = ev.recurringEventId ? '' : 'none';
@@ -2087,9 +2140,43 @@
       eventEditorModal.classList.add('open');
     }
 
+    function openNewEventEditor(year, month0, day) {
+      editingEvent = null;
+      creatingEvent = true;
+      editorModalTitle.textContent = '予定の新規作成';
+      editorCalendarName.style.display = 'none';
+      editorRecurringNote.style.display = 'none';
+      editorDeleteBtn.style.display = 'none';
+      editorSaveBtn.textContent = '作成';
+      // Calendars the user can write to (accessRole absent = assume writable)
+      const writable = state.calendars.filter((c) => !c.accessRole || c.accessRole === 'owner' || c.accessRole === 'writer');
+      const list = writable.length > 0 ? writable : state.calendars;
+      editorCalendarSelect.innerHTML = '';
+      list.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.summary || c.id;
+        editorCalendarSelect.appendChild(opt);
+      });
+      const primary = list.find((c) => c.primary);
+      if (primary) editorCalendarSelect.value = primary.id;
+      editorCalendarSelectWrap.style.display = list.length > 0 ? '' : 'none';
+      const dateStr = `${year}-${pad2(month0 + 1)}-${pad2(day)}`;
+      editorTitleInput.value = '';
+      editorAllDayInput.checked = false;
+      editorStartDateInput.value = dateStr;
+      editorEndDateInput.value = dateStr;
+      editorStartTimeInput.value = '09:00';
+      editorEndTimeInput.value = '10:00';
+      syncEditorAllDay();
+      editorStatusText.textContent = list.length > 0 ? '' : 'カレンダー一覧が取得できていません。更新してから再度お試しください。';
+      eventEditorModal.classList.add('open');
+    }
+
     function closeEventEditor() {
       eventEditorModal.classList.remove('open');
       editingEvent = null;
+      creatingEvent = false;
     }
 
     async function ensureWriteConsent() {
@@ -2119,7 +2206,7 @@
     }
 
     async function saveEventEditor() {
-      if (!editingEvent || editorBusy) return;
+      if ((!editingEvent && !creatingEvent) || editorBusy) return;
       const title = editorTitleInput.value.trim();
       if (!title) { editorStatusText.textContent = 'タイトルを入力してください。'; return; }
       const allDay = editorAllDayInput.checked;
@@ -2143,12 +2230,30 @@
         startObj = { dateTime: localDateTimeWithOffset(startDate, startTime) };
         endObj = { dateTime: localDateTimeWithOffset(endDate, endTime) };
       }
+      const targetCalendarId = creatingEvent ? editorCalendarSelect.value : editingEvent.calId;
+      if (!targetCalendarId) { editorStatusText.textContent = 'カレンダーを選んでください。'; return; }
       editorBusy = true;
       editorSaveBtn.disabled = true;
       editorDeleteBtn.disabled = true;
-      editorStatusText.textContent = '保存中...';
+      editorStatusText.textContent = creatingEvent ? '作成中...' : '保存中...';
       try {
         if (!(await ensureWriteConsent())) throw new Error('auth');
+        if (creatingEvent) {
+          const resource = { summary: title, start: startObj, end: endObj };
+          if (useGas()) {
+            await gasRequest('createEvent', { calendarId: targetCalendarId, resource });
+          } else {
+            const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(targetCalendarId)}/events`;
+            const postRes = await fetch(url, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify(resource)
+            });
+            if (!postRes.ok) throw new Error('http ' + postRes.status);
+          }
+          await afterEventChanged();
+          return;
+        }
         let resource;
         if (useGas()) {
           resource = (await gasRequest('getEvent', {
@@ -2179,8 +2284,15 @@
         await afterEventChanged();
       } catch (e) {
         const m = /^http (\d+)$/.exec(e && e.message || '');
-        editorStatusText.textContent = m ? editorErrorMessage(Number(m[1]))
-          : '保存できませんでした。設定の「Google連携 / 更新」を押してから再度お試しください。';
+        if (m) {
+          editorStatusText.textContent = editorErrorMessage(Number(m[1]));
+        } else if (e && e.message === 'unknown action') {
+          editorStatusText.textContent = 'GAS中継のコード更新が必要です（新規作成対応版への差し替えと再デプロイ）。';
+        } else if (useGas()) {
+          editorStatusText.textContent = '保存できませんでした。通信状態を確認して再度お試しください。';
+        } else {
+          editorStatusText.textContent = '保存できませんでした。設定の「Google連携 / 更新」を押してから再度お試しください。';
+        }
       } finally {
         editorBusy = false;
         editorSaveBtn.disabled = false;
@@ -2902,6 +3014,11 @@
       dayDetailModal.classList.remove('open');
     });
 
+    dayDetailNewBtn.addEventListener('click', () => {
+      const d = detailDate || (() => { const t = new Date(); return { year: t.getFullYear(), month0: t.getMonth(), day: t.getDate() }; })();
+      openNewEventEditor(d.year, d.month0, d.day);
+    });
+
     dayDetailModal.addEventListener('click', (e) => {
       if (e.target === dayDetailModal) {
         dayDetailModal.classList.remove('open');
@@ -3100,7 +3217,8 @@
         id: c.id,
         summary: c.summaryOverride || c.summary || c.id,
         backgroundColor: c.backgroundColor || '#3b82f6',
-        primary: !!c.primary
+        primary: !!c.primary,
+        accessRole: c.accessRole || ''
       }));
       localStorage.setItem(STORAGE_KEYS.calendarsMeta, JSON.stringify(state.calendars));
 
