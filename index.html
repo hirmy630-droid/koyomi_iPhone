@@ -90,12 +90,12 @@
       touch-action: manipulation;
       display: flex;
       flex-direction: column;
-      height: 100dvh;
+      height: 100%;
       width: 100%;
       max-width: 500px;
       margin: 0 auto;
       padding-top: calc(env(safe-area-inset-top, 20px) + 14px);
-      padding-bottom: calc(env(safe-area-inset-bottom, 16px) + 84px);
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.3 + 62px);
       padding-left: 14px;
       padding-right: 14px;
       overflow-x: hidden;
@@ -105,7 +105,7 @@
       padding-left: 2px;
       padding-right: 2px;
       padding-top: calc(env(safe-area-inset-top, 20px) + 14px);
-      padding-bottom: calc(env(safe-area-inset-bottom, 12px) + 78px);
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.3 + 56px);
     }
 
     /* Fixed 1-line Today Header (Left: Year/Wareki, Right: Month/Day/Weekday) */
@@ -275,14 +275,32 @@
       font-weight: 600;
     }
 
-    /* Per-month Agenda list inside Normal vertical scroll (1 row per event) */
+    /* Per-month Agenda list inside Normal vertical scroll (1 row per event).
+       Hidden by default; tapping a date in the month toggles it. */
     .month-agenda {
+      display: none;
       margin-top: 10px;
       padding: 2px 6px 0;
     }
 
-    .month-agenda:empty {
-      display: none;
+    .month-section.agenda-open .month-agenda {
+      display: block;
+    }
+
+    .agenda-empty {
+      font-size: var(--normal-event-size);
+      color: var(--text-muted);
+      padding: 2px 0 4px;
+    }
+
+    .day-cell:not(.other-month) {
+      cursor: pointer;
+    }
+
+    .month-section.agenda-open .day-cell.tapped .day-num {
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
     }
 
     .agenda-list {
@@ -574,7 +592,7 @@
       position: fixed;
       left: 0;
       right: 0;
-      bottom: calc(env(safe-area-inset-bottom, 12px) + 14px);
+      bottom: calc(env(safe-area-inset-bottom, 0px) * 0.3 + 6px);
       display: flex;
       justify-content: center;
       pointer-events: none;
@@ -1154,6 +1172,7 @@
     const initialOffsets = [];
     for (let o = -3; o <= 6; o++) initialOffsets.push(o);
 
+    const agendaOpenMonths = new Set();
     const state = {
       activeYear: nowInit.getFullYear(),
       activeMonth: nowInit.getMonth(),
@@ -1476,8 +1495,6 @@
 
       items.sort((a, b) => a.sortDay - b.sortDay || a.sortOrder - b.sortOrder || (a.startMinutes || -1) - (b.startMinutes || -1));
 
-      if (items.length === 0) return;
-
       const ul = document.createElement('ul');
       ul.className = 'agenda-list';
 
@@ -1505,6 +1522,13 @@
         ul.appendChild(li);
       });
 
+      if (items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'agenda-empty';
+        empty.textContent = '予定はありません';
+        agendaWrap.appendChild(empty);
+        return;
+      }
       agendaWrap.appendChild(ul);
     }
 
@@ -1515,7 +1539,7 @@
       const monthKey = `${year}-${pad2(month0 + 1)}`;
 
       const section = document.createElement('section');
-      section.className = 'month-section';
+      section.className = 'month-section' + (agendaOpenMonths.has(monthKey) ? ' agenda-open' : '');
       section.dataset.offset = String(offset);
       section.dataset.year = String(year);
       section.dataset.month = String(month0);
@@ -1563,6 +1587,7 @@
         } else {
           const day = i - firstDay + 1;
           numSpan.textContent = day;
+          cell.dataset.date = `${monthKey}-${pad2(day)}`;
           cell.appendChild(numSpan);
 
           const dateKey = `${monthKey}-${pad2(day)}`;
@@ -2310,6 +2335,36 @@
         e.preventDefault();
       }
     }, true);
+
+    // Normal view: tapping a date toggles that month's agenda list.
+    // Delayed briefly so a double tap (return to today) does not toggle twice.
+    let pendingAgendaToggle = null;
+    flipStage.addEventListener('click', (e) => {
+      if (state.viewMode === 'schedule') return;
+      const cell = e.target.closest('.day-cell:not(.other-month)');
+      if (!cell) return;
+      const section = cell.closest('.month-section');
+      if (!section) return;
+      if (pendingAgendaToggle) {
+        clearTimeout(pendingAgendaToggle);
+        pendingAgendaToggle = null;
+        return;
+      }
+      pendingAgendaToggle = setTimeout(() => {
+        pendingAgendaToggle = null;
+        const monthKey = cell.dataset.date.slice(0, 7);
+        const opening = !section.classList.contains('agenda-open');
+        section.querySelectorAll('.day-cell.tapped').forEach((c) => c.classList.remove('tapped'));
+        if (opening) {
+          agendaOpenMonths.add(monthKey);
+          section.classList.add('agenda-open');
+          cell.classList.add('tapped');
+        } else {
+          agendaOpenMonths.delete(monthKey);
+          section.classList.remove('agenda-open');
+        }
+      }, 260);
+    });
 
     flipStage.addEventListener('touchend', (e) => {
       if (touchId === null || e.changedTouches.length !== 1) return;
