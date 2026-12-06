@@ -2361,7 +2361,17 @@
         }
         pill.style.gridColumn = `${seg.startCol + 1} / ${seg.endCol + 2}`;
         pill.style.gridRow = String(seg.lane + 1);
-        pill.textContent = seg.title;
+        // Timed events show their start time so they are distinguishable
+        // from all-day events (which have startMinutes = -1 and no prefix).
+        // Continuation segments of a multi-day event skip the prefix.
+        if (!seg.isHoliday && !seg.contLeft && typeof seg.startMinutes === 'number' && seg.startMinutes >= 0) {
+          const h = Math.floor(seg.startMinutes / 60);
+          const m = seg.startMinutes % 60;
+          const timeLabel = m === 0 ? `${h}時` : `${h}:${pad2(m)}`;
+          pill.textContent = `${timeLabel} ${seg.title}`;
+        } else {
+          pill.textContent = seg.title;
+        }
 
         pill.addEventListener('click', (e) => {
           e.stopPropagation();
