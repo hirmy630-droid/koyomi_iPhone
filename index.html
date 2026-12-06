@@ -591,6 +591,13 @@
       background: var(--holiday-pill-bg);
     }
 
+    /* Timed events are underlined; all-day events are not */
+    .sched-pill.is-timed {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      text-decoration-thickness: 1.5px;
+    }
+
     .sync-status {
       text-align: center;
       font-size: 15px;
@@ -2459,6 +2466,7 @@
         const pill = document.createElement('div');
         pill.className = 'sched-pill' +
           (seg.isHoliday ? ' is-holiday' : '') +
+          (!seg.isHoliday && typeof seg.startMinutes === 'number' && seg.startMinutes >= 0 ? ' is-timed' : '') +
           (seg.contLeft ? ' span-cont-left' : '') +
           (seg.contRight ? ' span-cont-right' : '');
         if (!seg.isHoliday) {
@@ -2473,17 +2481,7 @@
         }
         pill.style.gridColumn = `${seg.startCol + 1} / ${seg.endCol + 2}`;
         pill.style.gridRow = String(seg.lane + 1);
-        // Timed events show their start time so they are distinguishable
-        // from all-day events (which have startMinutes = -1 and no prefix).
-        // Continuation segments of a multi-day event skip the prefix.
-        if (!seg.isHoliday && !seg.contLeft && typeof seg.startMinutes === 'number' && seg.startMinutes >= 0) {
-          const h = Math.floor(seg.startMinutes / 60);
-          const m = seg.startMinutes % 60;
-          const timeLabel = m === 0 ? `${h}時` : `${h}:${pad2(m)}`;
-          pill.textContent = `${timeLabel} ${seg.title}`;
-        } else {
-          pill.textContent = seg.title;
-        }
+        pill.textContent = seg.title;
 
         pill.addEventListener('click', (e) => {
           e.stopPropagation();
