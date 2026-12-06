@@ -591,8 +591,10 @@
       background: var(--holiday-pill-bg);
     }
 
-    /* Timed events are underlined; all-day events are not */
+    /* Timed events: no background fill, colored title + underline.
+       All-day events keep the filled background. */
     .sched-pill.is-timed {
+      background: transparent;
       text-decoration: underline;
       text-underline-offset: 2px;
       text-decoration-thickness: 1.5px;
@@ -2470,13 +2472,20 @@
           (seg.contLeft ? ' span-cont-left' : '') +
           (seg.contRight ? ' span-cont-right' : '');
         if (!seg.isHoliday) {
-          pill.style.background = seg.color;
-          // Keep text readable on light calendar colors
-          const hex = /^#([0-9a-f]{6})$/i.exec(seg.color || '');
-          if (hex) {
-            const n = parseInt(hex[1], 16);
-            const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
-            if (lum > 170) pill.style.color = '#18181b';
+          const isTimed = typeof seg.startMinutes === 'number' && seg.startMinutes >= 0;
+          if (isTimed) {
+            // No fill: title and underline take the calendar color
+            pill.style.background = 'transparent';
+            pill.style.color = seg.color;
+          } else {
+            pill.style.background = seg.color;
+            // Keep text readable on light calendar colors
+            const hex = /^#([0-9a-f]{6})$/i.exec(seg.color || '');
+            if (hex) {
+              const n = parseInt(hex[1], 16);
+              const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+              if (lum > 170) pill.style.color = '#18181b';
+            }
           }
         }
         pill.style.gridColumn = `${seg.startCol + 1} / ${seg.endCol + 2}`;
