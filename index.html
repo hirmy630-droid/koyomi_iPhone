@@ -969,6 +969,63 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .edit-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--accent);
+      font-size: 15px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .agenda-item.clickable {
+      cursor: pointer;
+    }
+
+    /* Event editor */
+    .editor-label {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-sub);
+      display: block;
+      margin: 12px 0 6px;
+    }
+
+    .editor-row {
+      display: grid;
+      grid-template-columns: 1fr 118px;
+      gap: 8px;
+    }
+
+    .editor-row .text-input {
+      margin-bottom: 0;
+    }
+
+    .allday-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      min-height: 44px;
+      cursor: pointer;
+    }
+
+    .allday-row input {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--accent);
+    }
+
+    .editor-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .flip-inner {
         transition: none;
@@ -1013,6 +1070,45 @@
         <button class="close-btn" id="closeDayDetailBtn" type="button">閉じる</button>
       </div>
       <ul class="day-detail-list" id="dayDetailList"></ul>
+    </div>
+  </div>
+
+  <!-- Event Editor Modal -->
+  <div class="modal-backdrop" id="eventEditorModal">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="予定の編集">
+      <div class="modal-header">
+        <h2 class="modal-title">予定の編集</h2>
+        <button class="close-btn" id="closeEventEditorBtn" type="button">閉じる</button>
+      </div>
+      <div class="status-note" id="editorCalendarName"></div>
+      <div class="status-note" id="editorRecurringNote" style="display:none;">繰り返し予定です。変更・削除はこの回だけに適用されます。</div>
+
+      <label class="editor-label" for="editorTitleInput">タイトル</label>
+      <input class="text-input" id="editorTitleInput" type="text" autocomplete="off">
+
+      <label class="allday-row">
+        <input type="checkbox" id="editorAllDayInput">
+        <span>終日</span>
+      </label>
+
+      <label class="editor-label">開始</label>
+      <div class="editor-row">
+        <input class="text-input" id="editorStartDateInput" type="date">
+        <input class="text-input" id="editorStartTimeInput" type="time">
+      </div>
+
+      <label class="editor-label">終了</label>
+      <div class="editor-row">
+        <input class="text-input" id="editorEndDateInput" type="date">
+        <input class="text-input" id="editorEndTimeInput" type="time">
+      </div>
+
+      <div class="status-note" id="editorStatusText"></div>
+
+      <div class="editor-actions">
+        <button class="action-btn danger" id="editorDeleteBtn" type="button">削除</button>
+        <button class="action-btn" id="editorSaveBtn" type="button">保存</button>
+      </div>
     </div>
   </div>
 
@@ -1123,7 +1219,8 @@
       normalCalendarsInitialized: 'cal_normal_calendars_initialized',
       scheduleCalendars: 'cal_schedule_calendars',
       calendarsMeta: 'cal_calendars_meta',
-      fontSizes: 'cal_font_sizes'
+      fontSizes: 'cal_font_sizes',
+      scopeVersion: 'cal_scope_version'
     };
 
     const DEFAULT_FONTS = {
@@ -1222,6 +1319,19 @@
     const dayDetailTitle = document.getElementById('dayDetailTitle');
     const dayDetailList = document.getElementById('dayDetailList');
     const closeDayDetailBtn = document.getElementById('closeDayDetailBtn');
+    const eventEditorModal = document.getElementById('eventEditorModal');
+    const closeEventEditorBtn = document.getElementById('closeEventEditorBtn');
+    const editorCalendarName = document.getElementById('editorCalendarName');
+    const editorRecurringNote = document.getElementById('editorRecurringNote');
+    const editorTitleInput = document.getElementById('editorTitleInput');
+    const editorAllDayInput = document.getElementById('editorAllDayInput');
+    const editorStartDateInput = document.getElementById('editorStartDateInput');
+    const editorStartTimeInput = document.getElementById('editorStartTimeInput');
+    const editorEndDateInput = document.getElementById('editorEndDateInput');
+    const editorEndTimeInput = document.getElementById('editorEndTimeInput');
+    const editorStatusText = document.getElementById('editorStatusText');
+    const editorSaveBtn = document.getElementById('editorSaveBtn');
+    const editorDeleteBtn = document.getElementById('editorDeleteBtn');
     const themeDarkBtn = document.getElementById('themeDarkBtn');
     const themeLightBtn = document.getElementById('themeLightBtn');
     const clientIdInput = document.getElementById('clientIdInput');
@@ -1489,7 +1599,8 @@
           dateLabel: formatNormalEventDate(ev, year, month0),
           title: ev.title,
           color: ev.color,
-          isHoliday: false
+          isHoliday: false,
+          evRef: ev
         });
       });
 
@@ -1518,6 +1629,10 @@
         titleSpan.className = 'agenda-title';
         titleSpan.textContent = item.title;
         li.appendChild(titleSpan);
+        if (item.evRef && item.evRef.eventId) {
+          li.classList.add('clickable');
+          li.addEventListener('click', () => openEventEditor(item.evRef));
+        }
 
         ul.appendChild(li);
       });
@@ -1766,6 +1881,14 @@
           li.appendChild(bar);
           li.appendChild(txt);
           li.appendChild(time);
+          if (ev.eventId) {
+            const editBtn = document.createElement('button');
+            editBtn.className = 'edit-btn';
+            editBtn.type = 'button';
+            editBtn.textContent = '編集';
+            editBtn.addEventListener('click', () => openEventEditor(ev));
+            li.appendChild(editBtn);
+          }
           dayDetailList.appendChild(li);
         });
       }
@@ -1793,6 +1916,175 @@
         detailOpenTimer = null;
         openDayDetail(year, month0, day);
       }, 260);
+    }
+
+    // --- Event editor (edit / delete; recurring = this occurrence only) ---
+    let editingEvent = null;
+    let editorBusy = false;
+
+    function dateInputValue(dt) {
+      return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    }
+    function timeInputValue(dt) {
+      return `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+    }
+    function shiftDateStr(dateStr, days) {
+      const dt = new Date(dateStr + 'T00:00:00');
+      dt.setDate(dt.getDate() + days);
+      return dateInputValue(dt);
+    }
+    function localDateTimeWithOffset(dateStr, timeStr) {
+      const dt = new Date(`${dateStr}T${timeStr}:00`);
+      const offMin = -dt.getTimezoneOffset();
+      const sign = offMin >= 0 ? '+' : '-';
+      const abs = Math.abs(offMin);
+      return `${dateStr}T${timeStr}:00${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+    }
+    function syncEditorAllDay() {
+      const allDay = editorAllDayInput.checked;
+      editorStartTimeInput.style.display = allDay ? 'none' : '';
+      editorEndTimeInput.style.display = allDay ? 'none' : '';
+    }
+
+    function openEventEditor(ev) {
+      if (!ev || !ev.eventId) return;
+      editingEvent = ev;
+      const meta = state.calendars.find((c) => c.id === ev.calId);
+      editorCalendarName.textContent = meta ? meta.summary : ev.calId;
+      editorRecurringNote.style.display = ev.recurringEventId ? '' : 'none';
+      editorTitleInput.value = ev.title === '(タイトルなし)' ? '' : ev.title;
+      editorAllDayInput.checked = !!ev.isAllDay;
+      if (ev.isAllDay) {
+        editorStartDateInput.value = ev.startRaw;
+        editorEndDateInput.value = shiftDateStr(ev.endRaw, -1);
+        editorStartTimeInput.value = '09:00';
+        editorEndTimeInput.value = '10:00';
+      } else {
+        const startDt = new Date(ev.startRaw);
+        const endDt = new Date(ev.endRaw);
+        editorStartDateInput.value = dateInputValue(startDt);
+        editorStartTimeInput.value = timeInputValue(startDt);
+        editorEndDateInput.value = dateInputValue(endDt);
+        editorEndTimeInput.value = timeInputValue(endDt);
+      }
+      syncEditorAllDay();
+      editorStatusText.textContent = '';
+      eventEditorModal.classList.add('open');
+    }
+
+    function closeEventEditor() {
+      eventEditorModal.classList.remove('open');
+      editingEvent = null;
+    }
+
+    async function ensureWriteConsent() {
+      // First edit after the scope upgrade needs one consent popup.
+      if (localStorage.getItem(STORAGE_KEYS.scopeVersion) !== 'events-v1') {
+        await requestToken('consent');
+        localStorage.setItem(STORAGE_KEYS.scopeVersion, 'events-v1');
+        return true;
+      }
+      return ensureFreshToken();
+    }
+
+    function editorErrorMessage(status) {
+      if (status === 403) return 'この予定は編集できません（共有カレンダーで権限がない場合があります）。';
+      if (status === 404 || status === 410) return '予定が見つかりませんでした。すでに削除されている可能性があります。';
+      if (status === 401) return '認証が切れています。設定の「Google連携 / 更新」を押してください。';
+      return `失敗しました（エラー ${status}）。`;
+    }
+
+    async function afterEventChanged() {
+      closeEventEditor();
+      dayDetailModal.classList.remove('open');
+      state.fetchedMonths.clear();
+      state.fetchedAt = {};
+      await refreshEvents(true);
+    }
+
+    async function saveEventEditor() {
+      if (!editingEvent || editorBusy) return;
+      const title = editorTitleInput.value.trim();
+      if (!title) { editorStatusText.textContent = 'タイトルを入力してください。'; return; }
+      const allDay = editorAllDayInput.checked;
+      const startDate = editorStartDateInput.value;
+      const endDate = editorEndDateInput.value;
+      if (!startDate || !endDate) { editorStatusText.textContent = '日付を入力してください。'; return; }
+      let startObj;
+      let endObj;
+      if (allDay) {
+        if (endDate < startDate) { editorStatusText.textContent = '終了日は開始日以降にしてください。'; return; }
+        startObj = { date: startDate };
+        endObj = { date: shiftDateStr(endDate, 1) }; // API end date is exclusive
+      } else {
+        const startTime = editorStartTimeInput.value;
+        const endTime = editorEndTimeInput.value;
+        if (!startTime || !endTime) { editorStatusText.textContent = '時刻を入力してください。'; return; }
+        if (`${endDate}T${endTime}` <= `${startDate}T${startTime}`) {
+          editorStatusText.textContent = '終了は開始より後にしてください。';
+          return;
+        }
+        startObj = { dateTime: localDateTimeWithOffset(startDate, startTime) };
+        endObj = { dateTime: localDateTimeWithOffset(endDate, endTime) };
+      }
+      editorBusy = true;
+      editorSaveBtn.disabled = true;
+      editorDeleteBtn.disabled = true;
+      editorStatusText.textContent = '保存中...';
+      try {
+        if (!(await ensureWriteConsent())) throw new Error('auth');
+        const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
+        const headers = { Authorization: `Bearer ${state.accessToken}` };
+        const getRes = await fetch(url, { headers });
+        if (!getRes.ok) throw new Error('http ' + getRes.status);
+        const resource = await getRes.json();
+        resource.summary = title;
+        resource.start = startObj;
+        resource.end = endObj;
+        const putRes = await fetch(url, {
+          method: 'PUT',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify(resource)
+        });
+        if (!putRes.ok) throw new Error('http ' + putRes.status);
+        await afterEventChanged();
+      } catch (e) {
+        const m = /^http (\d+)$/.exec(e && e.message || '');
+        editorStatusText.textContent = m ? editorErrorMessage(Number(m[1]))
+          : '保存できませんでした。設定の「Google連携 / 更新」を押してから再度お試しください。';
+      } finally {
+        editorBusy = false;
+        editorSaveBtn.disabled = false;
+        editorDeleteBtn.disabled = false;
+      }
+    }
+
+    async function deleteEventEditor() {
+      if (!editingEvent || editorBusy) return;
+      const note = editingEvent.recurringEventId ? '\n（繰り返し予定のこの回だけを削除します）' : '';
+      if (!confirm(`「${editingEvent.title}」を削除しますか？${note}`)) return;
+      editorBusy = true;
+      editorSaveBtn.disabled = true;
+      editorDeleteBtn.disabled = true;
+      editorStatusText.textContent = '削除中...';
+      try {
+        if (!(await ensureWriteConsent())) throw new Error('auth');
+        const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
+        const res = await fetch(url, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${state.accessToken}` }
+        });
+        if (!res.ok && res.status !== 410) throw new Error('http ' + res.status);
+        await afterEventChanged();
+      } catch (e) {
+        const m = /^http (\d+)$/.exec(e && e.message || '');
+        editorStatusText.textContent = m ? editorErrorMessage(Number(m[1]))
+          : '削除できませんでした。設定の「Google連携 / 更新」を押してから再度お試しください。';
+      } finally {
+        editorBusy = false;
+        editorSaveBtn.disabled = false;
+        editorDeleteBtn.disabled = false;
+      }
     }
 
     function populateSchedWeekEvents(eventsGrid, year, month0, weekDays) {
@@ -2434,6 +2726,14 @@
       }
     });
 
+    closeEventEditorBtn.addEventListener('click', closeEventEditor);
+    eventEditorModal.addEventListener('click', (e) => {
+      if (e.target === eventEditorModal) closeEventEditor();
+    });
+    editorAllDayInput.addEventListener('change', syncEditorAllDay);
+    editorSaveBtn.addEventListener('click', saveEventEditor);
+    editorDeleteBtn.addEventListener('click', deleteEventEditor);
+
     themeDarkBtn.addEventListener('click', () => {
       state.theme = 'dark';
       localStorage.setItem(STORAGE_KEYS.theme, 'dark');
@@ -2726,6 +3026,10 @@
                 if (cur.getFullYear() === year && cur.getMonth() === month0) {
                   collected.push({
                     calId,
+                    eventId: ev.id || '',
+                    recurringEventId: ev.recurringEventId || '',
+                    startRaw,
+                    endRaw: endRaw || startRaw,
                     eventKey,
                     date: `${year}-${pad2(month0 + 1)}-${pad2(cur.getDate())}`,
                     day: cur.getDate(),
@@ -2795,7 +3099,7 @@
         const clientIdAtInit = state.clientId;
         tokenClient = google.accounts.oauth2.initTokenClient({
           client_id: state.clientId,
-          scope: 'https://www.googleapis.com/auth/calendar.readonly',
+          scope: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events',
           callback: (resp) => {
             // Ignore late callbacks after logout or a client ID change.
             if (pendingAuthGeneration !== authGeneration || clientIdAtInit !== state.clientId) return;
@@ -3010,6 +3314,7 @@
           await requestToken('consent');
         }
         googleStatusText.textContent = 'Googleカレンダーと連携しました。';
+        localStorage.setItem(STORAGE_KEYS.scopeVersion, 'events-v1');
         state.fetchedMonths.clear();
         state.fetchedAt = {};
         try {
