@@ -35,7 +35,7 @@
       --holiday-agenda: #f43f8e;
       --holiday-pill-bg: #be185d;
 
-      /* Minimum 15px enforced across all text */
+      /* Font sizes (normal view min 15px, schedule view min 12px) */
       --normal-date-size: 26px;
       --normal-event-size: 17px;
       --sched-date-size: 15px;
@@ -72,6 +72,7 @@
     }
 
     html, body {
+      -webkit-text-size-adjust: 100%;
       margin: 0;
       padding: 0;
       width: 100%;
@@ -86,6 +87,7 @@
     }
 
     .app {
+      touch-action: manipulation;
       display: flex;
       flex-direction: column;
       height: 100dvh;
@@ -169,8 +171,18 @@
       opacity: 0.25;
     }
 
+    .calendar-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+
     /* Seamless Vertical Scroll Container (Normal View) */
     .vertical-months-scroll {
+      position: relative;
       flex: 1;
       min-height: 0;
       width: 100%;
@@ -178,6 +190,7 @@
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-y: contain;
+      overflow-anchor: none;
       padding-bottom: 32px;
     }
 
@@ -241,7 +254,7 @@
 
     .day-cell.other-month {
       color: var(--text-muted);
-      font-size: max(14px, calc(var(--normal-date-size) * 0.72));
+      font-size: max(15px, calc(var(--normal-date-size) * 0.72));
     }
 
     .day-cell.sun:not(.other-month) {
@@ -367,6 +380,7 @@
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-y: contain;
+      overflow-anchor: none;
     }
 
     .schedule-grid {
@@ -404,7 +418,8 @@
     .sched-week-row {
       position: relative;
       width: 100%;
-      min-height: 82px;
+      /* Fixed minimum: date row + exactly one event lane of space */
+      min-height: calc(var(--sched-date-size) + var(--sched-event-size) * 1.15 + 7px);
       border-bottom: 1px solid var(--grid-line);
       overflow: hidden;
     }
@@ -442,7 +457,7 @@
       z-index: 1;
       display: flex;
       flex-direction: column;
-      padding: 3px 0 4px;
+      padding: 1px 0 2px;
       width: 100%;
       pointer-events: none;
     }
@@ -451,7 +466,7 @@
       display: grid;
       grid-template-columns: repeat(7, minmax(0, 1fr));
       width: 100%;
-      margin-bottom: 2px;
+      margin-bottom: 1px;
     }
 
     .sched-day-head {
@@ -473,10 +488,10 @@
     .sched-day-num {
       font-size: var(--sched-date-size);
       font-weight: 600;
-      line-height: calc(var(--sched-date-size) + 6px);
+      line-height: calc(var(--sched-date-size) + 2px);
       min-width: calc(var(--sched-date-size) + 6px);
       max-width: 100%;
-      height: calc(var(--sched-date-size) + 6px);
+      height: calc(var(--sched-date-size) + 2px);
       padding: 0 2px;
       text-align: center;
       border-radius: 999px;
@@ -505,15 +520,15 @@
     .sched-week-events {
       display: grid;
       grid-template-columns: repeat(7, minmax(0, 1fr));
-      row-gap: 2px;
+      row-gap: 1px;
       column-gap: 0;
       width: 100%;
     }
 
     .sched-pill {
       font-size: var(--sched-event-size);
-      line-height: 1.25;
-      padding: 2px 3px;
+      line-height: 1.15;
+      padding: 0 3px;
       margin: 0 1.5px;
       border-radius: 3px;
       color: #ffffff;
@@ -667,7 +682,7 @@
       color: var(--text);
       font-size: 15px;
       font-weight: 600;
-      padding: 6px 14px;
+      padding: 10px 16px;
       border-radius: 999px;
       cursor: pointer;
     }
@@ -700,7 +715,7 @@
       color: var(--text-sub);
       font-size: 15px;
       font-weight: 600;
-      padding: 4px 12px;
+      padding: 8px 14px;
       border-radius: 999px;
       cursor: pointer;
       flex-shrink: 0;
@@ -740,7 +755,7 @@
       border: 1px solid var(--border);
       background: var(--surface);
       color: var(--text);
-      font-size: 15px;
+      font-size: 16px;
       user-select: text;
       -webkit-user-select: text;
       margin-bottom: 10px;
@@ -828,6 +843,7 @@
       display: flex;
       justify-content: center;
       align-items: center;
+      min-height: 44px;
     }
 
     .cal-check-cell input {
@@ -874,18 +890,6 @@
       accent-color: var(--accent);
     }
 
-    .toggle-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 15px;
-    }
-
-    .toggle-row input {
-      width: 20px;
-      height: 20px;
-      accent-color: var(--accent);
-    }
 
     .help-details {
       margin-top: 10px;
@@ -938,24 +942,38 @@
       text-align: center;
       padding: 16px 0;
     }
+
+    .day-detail-time {
+      margin-left: auto;
+      color: var(--text-sub);
+      font-size: 15px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .flip-inner {
+        transition: none;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="app" id="app">
-    <div class="top-header" id="topHeader">
+    <div class="top-header">
       <div class="header-line1" id="headerLine1"></div>
       <div class="header-line2" id="headerLine2"></div>
     </div>
 
     <div class="flip-stage" id="flipStage">
       <div class="flip-inner" id="flipInner">
-        <div id="calendarContainer" style="flex:1;display:flex;flex-direction:column;min-height:0;width:100%;overflow:hidden;"></div>
+        <div class="calendar-container" id="calendarContainer"></div>
         <div class="sync-status" id="syncStatus"></div>
       </div>
     </div>
   </div>
 
-  <!-- Bottom Pill Dock (2ヶ月表示を削除) -->
+  <!-- Bottom Pill Dock -->
   <div class="dock-wrap">
     <div class="dock">
       <button class="dock-btn" id="todayBtn" type="button">今日</button>
@@ -1009,14 +1027,14 @@
             <span>日付</span>
             <span class="slider-val" id="normalDateSizeVal">26px</span>
           </div>
-          <input type="range" class="slider-input" id="normalDateSizeInput" min="14" max="34" step="1">
+          <input type="range" class="slider-input" id="normalDateSizeInput" min="15" max="34" step="1">
         </div>
         <div class="slider-block">
           <div class="slider-head">
             <span>予定・祝日</span>
             <span class="slider-val" id="normalEventSizeVal">17px</span>
           </div>
-          <input type="range" class="slider-input" id="normalEventSizeInput" min="14" max="24" step="1">
+          <input type="range" class="slider-input" id="normalEventSizeInput" min="15" max="24" step="1">
         </div>
       </div>
 
@@ -1030,14 +1048,14 @@
             <span>日付</span>
             <span class="slider-val" id="schedDateSizeVal">15px</span>
           </div>
-          <input type="range" class="slider-input" id="schedDateSizeInput" min="14" max="22" step="1">
+          <input type="range" class="slider-input" id="schedDateSizeInput" min="12" max="22" step="1">
         </div>
         <div class="slider-block">
           <div class="slider-head">
             <span>予定</span>
             <span class="slider-val" id="schedEventSizeVal">15px</span>
           </div>
-          <input type="range" class="slider-input" id="schedEventSizeInput" min="14" max="22" step="1">
+          <input type="range" class="slider-input" id="schedEventSizeInput" min="12" max="22" step="1">
         </div>
       </div>
 
@@ -1071,16 +1089,12 @@
         </details>
       </div>
 
-      <div class="setting-group">
-        <label class="toggle-row">
-          <span>サンプル予定を表示（テスト用）</span>
-          <input type="checkbox" id="sampleEventsToggle">
-        </label>
-      </div>
     </div>
   </div>
 
   <script>
+    localStorage.removeItem('cal_sample_events'); // removed test feature
+
     const STORAGE_KEYS = {
       theme: 'cal_theme',
       viewMode: 'cal_view_mode',
@@ -1088,9 +1102,9 @@
       connected: 'cal_google_connected',
       selectedCalendars: 'cal_selected_calendars',
       normalCalendars: 'cal_normal_calendars',
+      normalCalendarsInitialized: 'cal_normal_calendars_initialized',
       scheduleCalendars: 'cal_schedule_calendars',
       calendarsMeta: 'cal_calendars_meta',
-      sampleEvents: 'cal_sample_events',
       fontSizes: 'cal_font_sizes'
     };
 
@@ -1101,23 +1115,44 @@
       schedEvent: 15
     };
 
-    const legacySelected = JSON.parse(localStorage.getItem(STORAGE_KEYS.selectedCalendars) || '[]');
+    function safeParseJSON(raw, fallback) {
+      if (!raw) return fallback;
+      try {
+        const v = JSON.parse(raw);
+        return v === null || v === undefined ? fallback : v;
+      } catch (e) {
+        return fallback;
+      }
+    }
+    function safeParseStringArray(raw) {
+      const v = safeParseJSON(raw, []);
+      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    }
+    function clampFont(value, fallback, min, max) {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0) return fallback;
+      return Math.min(max, Math.max(min, Math.round(n)));
+    }
+
+    const legacySelected = safeParseStringArray(localStorage.getItem(STORAGE_KEYS.selectedCalendars));
     const savedNormalCals = localStorage.getItem(STORAGE_KEYS.normalCalendars);
     const savedScheduleCals = localStorage.getItem(STORAGE_KEYS.scheduleCalendars);
-    const savedFonts = JSON.parse(localStorage.getItem(STORAGE_KEYS.fontSizes) || '{}');
+    const savedFontsRaw = safeParseJSON(localStorage.getItem(STORAGE_KEYS.fontSizes), {});
+    const savedFonts = (savedFontsRaw && typeof savedFontsRaw === 'object' && !Array.isArray(savedFontsRaw)) ? savedFontsRaw : {};
     const savedViewMode = localStorage.getItem(STORAGE_KEYS.viewMode);
 
     const mergedFonts = {
-      normalDate: Math.max(14, Number(savedFonts.normalDate) || DEFAULT_FONTS.normalDate),
-      normalEvent: Math.max(14, Number(savedFonts.normalEvent) || DEFAULT_FONTS.normalEvent),
-      schedDate: Math.max(14, Number(savedFonts.schedDate) || DEFAULT_FONTS.schedDate),
-      schedEvent: Math.max(14, Number(savedFonts.schedEvent) || DEFAULT_FONTS.schedEvent)
+      normalDate: clampFont(savedFonts.normalDate, DEFAULT_FONTS.normalDate, 15, 34),
+      normalEvent: clampFont(savedFonts.normalEvent, DEFAULT_FONTS.normalEvent, 15, 24),
+      schedDate: clampFont(savedFonts.schedDate, DEFAULT_FONTS.schedDate, 12, 22),
+      schedEvent: clampFont(savedFonts.schedEvent, DEFAULT_FONTS.schedEvent, 12, 22)
     };
 
     const nowInit = new Date();
-    // Pre-generate generous range (-6 to +12 months) so scrolling rarely needs DOM expansion
+    // Start light on iPhone (-3 to +6 months); scrolling extends, trimming keeps DOM bounded.
+    const MAX_MONTH_BLOCKS = 19;
     const initialOffsets = [];
-    for (let o = -6; o <= 12; o++) initialOffsets.push(o);
+    for (let o = -3; o <= 6; o++) initialOffsets.push(o);
 
     const state = {
       activeYear: nowInit.getFullYear(),
@@ -1127,21 +1162,26 @@
       theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
       viewMode: savedViewMode === 'schedule' ? 'schedule' : 'single',
       clientId: localStorage.getItem(STORAGE_KEYS.clientId) || '',
-      normalCalendars: savedNormalCals !== null ? JSON.parse(savedNormalCals) : [],
-      scheduleCalendars: savedScheduleCals !== null ? JSON.parse(savedScheduleCals) : legacySelected,
-      calendars: JSON.parse(localStorage.getItem(STORAGE_KEYS.calendarsMeta) || '[]'),
-      sampleEvents: localStorage.getItem(STORAGE_KEYS.sampleEvents) === 'true',
+      normalCalendars: savedNormalCals !== null ? safeParseStringArray(savedNormalCals) : [],
+      scheduleCalendars: savedScheduleCals !== null ? safeParseStringArray(savedScheduleCals) : legacySelected,
+      scheduleCalendarsInitialized: savedScheduleCals !== null || legacySelected.length > 0,
+      normalCalendarsInitialized: localStorage.getItem(STORAGE_KEYS.normalCalendarsInitialized) === 'true',
+      calendars: (() => {
+        const v = safeParseJSON(localStorage.getItem(STORAGE_KEYS.calendarsMeta), []);
+        return Array.isArray(v) ? v.filter((c) => c && typeof c.id === 'string') : [];
+      })(),
       fontSizes: mergedFonts,
       connected: (() => {
         const v = localStorage.getItem(STORAGE_KEYS.connected);
         if (v !== null) return v === 'true';
         return !!localStorage.getItem(STORAGE_KEYS.clientId) &&
-          (legacySelected.length > 0 || (savedScheduleCals && JSON.parse(savedScheduleCals).length > 0));
+          (legacySelected.length > 0 || safeParseStringArray(savedScheduleCals).length > 0);
       })(),
       accessToken: null,
       tokenExpiresAt: 0,
       eventsByMonth: {},
-      fetchedMonths: new Set()
+      fetchedMonths: new Set(),
+      fetchedAt: {}
     };
 
     const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -1170,7 +1210,6 @@
     const googleLogoutBtn = document.getElementById('googleLogoutBtn');
     const googleStatusText = document.getElementById('googleStatusText');
     const calendarChoicesWrap = document.getElementById('calendarChoicesWrap');
-    const sampleEventsToggle = document.getElementById('sampleEventsToggle');
     const themeColorMeta = document.getElementById('themeColorMeta');
 
     const resetThemeBtn = document.getElementById('resetThemeBtn');
@@ -1249,16 +1288,32 @@
       add(1, nthWeekdayOfMonth(year, 0, 1, 2), '成人の日');
       add(2, 11, '建国記念の日');
       if (year >= 2020) add(2, 23, '天皇誕生日');
+      if (year <= 2018) add(12, 23, '天皇誕生日');
       add(3, getVernalEquinoxDay(year), '春分の日');
       add(4, 29, '昭和の日');
       add(5, 3, '憲法記念日');
       add(5, 4, 'みどりの日');
       add(5, 5, 'こどもの日');
-      add(7, nthWeekdayOfMonth(year, 6, 1, 3), '海の日');
-      if (year >= 2016) add(8, 11, '山の日');
+      // Olympic-year shifts (2020/2021) and imperial-transition holidays (2019)
+      if (year === 2020) {
+        add(7, 23, '海の日');
+        add(7, 24, 'スポーツの日');
+        add(8, 10, '山の日');
+      } else if (year === 2021) {
+        add(7, 22, '海の日');
+        add(7, 23, 'スポーツの日');
+        add(8, 8, '山の日');
+      } else {
+        add(7, nthWeekdayOfMonth(year, 6, 1, 3), '海の日');
+        if (year >= 2016) add(8, 11, '山の日');
+        add(10, nthWeekdayOfMonth(year, 9, 1, 2), year >= 2020 ? 'スポーツの日' : '体育の日');
+      }
+      if (year === 2019) {
+        add(5, 1, '天皇の即位の日');
+        add(10, 22, '即位礼正殿の儀');
+      }
       add(9, nthWeekdayOfMonth(year, 8, 1, 3), '敬老の日');
       add(9, getAutumnalEquinoxDay(year), '秋分の日');
-      add(10, nthWeekdayOfMonth(year, 9, 1, 2), 'スポーツの日');
       add(11, 3, '文化の日');
       add(11, 23, '勤労感謝の日');
 
@@ -1296,37 +1351,6 @@
       return map;
     }
 
-    function getSampleEvents(year, month0) {
-      const m = month0 + 1;
-      const base = [
-        { id: 's1', startDay: 5, endDay: 5, title: '現場打ち合わせ', color: '#2563eb' },
-        { id: 's2', startDay: 10, endDay: 12, title: '外壁板金工事', color: '#15803d' },
-        { id: 's3', startDay: 22, endDay: 22, title: '月次ミーティング', color: '#b45309' }
-      ];
-      const list = [];
-      base.forEach((b) => {
-        const isMulti = b.endDay > b.startDay;
-        const eventKey = `__sample__::${b.id}::${year}-${pad2(m)}-${pad2(b.startDay)}`;
-        for (let d = b.startDay; d <= b.endDay; d++) {
-          list.push({
-            calId: '__sample__',
-            eventKey,
-            date: `${year}-${pad2(m)}-${pad2(d)}`,
-            day: d,
-            title: b.title,
-            color: b.color,
-            isMultiDay: isMulti,
-            fullStartYear: year,
-            fullStartMonth: month0,
-            fullStartDay: b.startDay,
-            fullEndYear: year,
-            fullEndMonth: month0,
-            fullEndDay: b.endDay
-          });
-        }
-      });
-      return list;
-    }
 
     function applyFontSizes() {
       const root = document.documentElement.style;
@@ -1376,9 +1400,6 @@
       if (state.eventsByMonth[monthKey]) {
         list = list.concat(state.eventsByMonth[monthKey].filter((ev) => allowedIds.includes(ev.calId)));
       }
-      if (state.sampleEvents) {
-        list = list.concat(getSampleEvents(year, month0));
-      }
       return list;
     }
 
@@ -1388,9 +1409,16 @@
       return { year: d.getFullYear(), month0: d.getMonth(), offset };
     }
 
+    function formatMinutes(mins) {
+      return `${pad2(Math.floor(mins / 60))}:${pad2(mins % 60)}`;
+    }
+
     function formatNormalEventDate(ev, viewYear, viewMonth0) {
       if (!ev.isMultiDay) {
-        return `${pad2(ev.fullStartDay)}日`;
+        const time = typeof ev.startMinutes === 'number' && ev.startMinutes >= 0
+          ? ` ${formatMinutes(ev.startMinutes)}`
+          : '';
+        return `${pad2(ev.fullStartDay)}日${time}`;
       }
       const sameStartMonth = ev.fullStartYear === viewYear && ev.fullStartMonth === viewMonth0;
       const sameEndMonth = ev.fullEndYear === viewYear && ev.fullEndMonth === viewMonth0;
@@ -1438,6 +1466,7 @@
         items.push({
           sortDay,
           sortOrder: 1,
+          startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
           dateLabel: formatNormalEventDate(ev, year, month0),
           title: ev.title,
           color: ev.color,
@@ -1445,7 +1474,7 @@
         });
       });
 
-      items.sort((a, b) => a.sortDay - b.sortDay || a.sortOrder - b.sortOrder);
+      items.sort((a, b) => a.sortDay - b.sortDay || a.sortOrder - b.sortOrder || (a.startMinutes || -1) - (b.startMinutes || -1));
 
       if (items.length === 0) return;
 
@@ -1562,76 +1591,106 @@
       scrollWrap.className = 'vertical-months-scroll';
       scrollWrap.id = 'verticalMonthsScroll';
 
+      const sectionEls = [];
       state.monthOffsets.forEach((off) => {
         const { year, month0 } = getMonthByOffset(off);
-        scrollWrap.appendChild(buildSingleMonthSection(year, month0, off));
+        const sec = buildSingleMonthSection(year, month0, off);
+        sectionEls.push(sec);
+        scrollWrap.appendChild(sec);
       });
 
       calendarContainer.innerHTML = '';
       calendarContainer.appendChild(scrollWrap);
 
-      const targetOff = state.activeMonthOffset !== undefined ? state.activeMonthOffset : 0;
-      const targetEl = scrollWrap.querySelector(`.month-section[data-offset="${targetOff}"]`);
+      const targetEl = sectionEls.find((el) => Number(el.dataset.offset) === state.activeMonthOffset);
       if (targetEl) {
         scrollWrap.scrollTop = targetEl.offsetTop;
       }
 
       let extending = false;
+      let scrollTicking = false;
       scrollWrap.addEventListener('scroll', () => {
-        const sections = scrollWrap.querySelectorAll('.month-section');
-        const triggerY = scrollWrap.scrollTop + 90;
-        for (const sec of sections) {
-          if (sec.offsetTop <= triggerY && sec.offsetTop + sec.offsetHeight > triggerY) {
-            const y = Number(sec.dataset.year);
-            const m = Number(sec.dataset.month);
-            state.activeYear = y;
-            state.activeMonth = m;
-            state.activeMonthOffset = Number(sec.dataset.offset);
-            ensureMonthFetched(y, m);
-            break;
+        if (scrollTicking) return;
+        scrollTicking = true;
+        requestAnimationFrame(() => {
+          scrollTicking = false;
+          const triggerY = scrollWrap.scrollTop + 90;
+          for (const sec of sectionEls) {
+            if (sec.offsetTop <= triggerY && sec.offsetTop + sec.offsetHeight > triggerY) {
+              const y = Number(sec.dataset.year);
+              const m = Number(sec.dataset.month);
+              if (y !== state.activeYear || m !== state.activeMonth) {
+                state.activeYear = y;
+                state.activeMonth = m;
+                state.activeMonthOffset = Number(sec.dataset.offset);
+                ensureMonthFetched(y, m);
+                updateEventsInDOM();
+              }
+              break;
+            }
           }
-        }
 
-        if (extending) return;
+          if (extending) return;
 
-        // Prepend earlier months seamlessly without rebuilding container
-        if (scrollWrap.scrollTop < 400) {
-          extending = true;
-          const prevHeight = scrollWrap.scrollHeight;
-          const prevTop = scrollWrap.scrollTop;
-          const firstOff = state.monthOffsets[0];
-          const newOffsets = [firstOff - 3, firstOff - 2, firstOff - 1];
-          state.monthOffsets = [...newOffsets, ...state.monthOffsets];
+          // Prepend earlier months seamlessly without rebuilding container
+          if (scrollWrap.scrollTop < 400) {
+            extending = true;
+            const prevHeight = scrollWrap.scrollHeight;
+            const prevTop = scrollWrap.scrollTop;
+            const firstOff = state.monthOffsets[0];
+            const newOffsets = [firstOff - 3, firstOff - 2, firstOff - 1];
+            state.monthOffsets = [...newOffsets, ...state.monthOffsets];
 
-          const frag = document.createDocumentFragment();
-          newOffsets.forEach((off) => {
-            const { year, month0 } = getMonthByOffset(off);
-            frag.appendChild(buildSingleMonthSection(year, month0, off));
-            ensureMonthFetched(year, month0);
-          });
-          scrollWrap.insertBefore(frag, scrollWrap.firstChild);
+            const frag = document.createDocumentFragment();
+            const newEls = [];
+            newOffsets.forEach((off) => {
+              const { year, month0 } = getMonthByOffset(off);
+              const sec = buildSingleMonthSection(year, month0, off);
+              newEls.push(sec);
+              frag.appendChild(sec);
+              ensureMonthFetched(year, month0);
+            });
+            scrollWrap.insertBefore(frag, scrollWrap.firstChild);
+            sectionEls.unshift(...newEls);
 
-          const addedHeight = scrollWrap.scrollHeight - prevHeight;
-          scrollWrap.scrollTop = prevTop + addedHeight;
-          extending = false;
-        }
+            const addedHeight = scrollWrap.scrollHeight - prevHeight;
+            scrollWrap.scrollTop = prevTop + addedHeight;
+            if (sectionEls.length > MAX_MONTH_BLOCKS) {
+              const removeCount = sectionEls.length - MAX_MONTH_BLOCKS;
+              sectionEls.splice(sectionEls.length - removeCount, removeCount)
+                .forEach((el) => el.remove());
+              state.monthOffsets.splice(state.monthOffsets.length - removeCount, removeCount);
+            }
+            extending = false;
+          }
 
-        // Append future months seamlessly without rebuilding container
-        if (scrollWrap.scrollHeight - scrollWrap.scrollTop - scrollWrap.clientHeight < 400) {
-          extending = true;
-          const lastOff = state.monthOffsets[state.monthOffsets.length - 1];
-          const newOffsets = [lastOff + 1, lastOff + 2, lastOff + 3];
-          state.monthOffsets = [...state.monthOffsets, ...newOffsets];
+          // Append future months seamlessly without rebuilding container
+          if (scrollWrap.scrollHeight - scrollWrap.scrollTop - scrollWrap.clientHeight < 400) {
+            extending = true;
+            const lastOff = state.monthOffsets[state.monthOffsets.length - 1];
+            const newOffsets = [lastOff + 1, lastOff + 2, lastOff + 3];
+            state.monthOffsets = [...state.monthOffsets, ...newOffsets];
 
-          const frag = document.createDocumentFragment();
-          newOffsets.forEach((off) => {
-            const { year, month0 } = getMonthByOffset(off);
-            frag.appendChild(buildSingleMonthSection(year, month0, off));
-            ensureMonthFetched(year, month0);
-          });
-          scrollWrap.appendChild(frag);
-          extending = false;
-        }
+            const frag = document.createDocumentFragment();
+            newOffsets.forEach((off) => {
+              const { year, month0 } = getMonthByOffset(off);
+              const sec = buildSingleMonthSection(year, month0, off);
+              sectionEls.push(sec);
+              frag.appendChild(sec);
+              ensureMonthFetched(year, month0);
+            });
+            scrollWrap.appendChild(frag);
+            if (sectionEls.length > MAX_MONTH_BLOCKS) {
+              const removeCount = sectionEls.length - MAX_MONTH_BLOCKS;
+              const removed = sectionEls.splice(0, removeCount);
+              const removedHeight = removed.reduce((sum, el) => sum + el.offsetHeight, 0);
+              removed.forEach((el) => el.remove());
+              state.monthOffsets.splice(0, removeCount);
+              scrollWrap.scrollTop = Math.max(0, scrollWrap.scrollTop - removedHeight);
+            }
+            extending = false;
+          }
+        });
       }, { passive: true });
     }
 
@@ -1639,7 +1698,9 @@
       const w = WEEKDAYS[new Date(year, month0, day).getDay()];
       const dateKey = `${year}-${pad2(month0 + 1)}-${pad2(day)}`;
       const holidayName = getJapaneseHolidays(year)[dateKey] || '';
-      const dayEvents = getEventsForMode(year, month0, 'schedule').filter((ev) => ev.day === day);
+      const dayEvents = getEventsForMode(year, month0, 'schedule')
+        .filter((ev) => ev.day === day)
+        .sort((a, b) => (a.startMinutes ?? -1) - (b.startMinutes ?? -1));
 
       dayDetailTitle.textContent = `${year}年${month0 + 1}月${day}日（${w}）`;
       dayDetailList.innerHTML = '';
@@ -1666,8 +1727,20 @@
           bar.style.background = ev.color || '#3b82f6';
           const txt = document.createElement('span');
           txt.textContent = ev.title;
+          const time = document.createElement('span');
+          time.className = 'day-detail-time';
+          if (ev.isAllDay || typeof ev.startMinutes !== 'number' || ev.startMinutes < 0) {
+            time.textContent = ev.isMultiDay
+              ? `${ev.fullStartMonth + 1}/${ev.fullStartDay}〜${ev.fullEndMonth + 1}/${ev.fullEndDay}`
+              : '終日';
+          } else if (ev.isMultiDay) {
+            time.textContent = `${ev.fullStartMonth + 1}/${ev.fullStartDay} ${formatMinutes(ev.startMinutes)}〜${ev.fullEndMonth + 1}/${ev.fullEndDay} ${formatMinutes(ev.endMinutes)}`;
+          } else {
+            time.textContent = `${formatMinutes(ev.startMinutes)}〜${formatMinutes(ev.endMinutes)}`;
+          }
           li.appendChild(bar);
           li.appendChild(txt);
+          li.appendChild(time);
           dayDetailList.appendChild(li);
         });
       }
@@ -1680,6 +1753,21 @@
       }
 
       dayDetailModal.classList.add('open');
+    }
+
+    let detailOpenTimer = null;
+    function cancelPendingDetail() {
+      if (detailOpenTimer !== null) {
+        clearTimeout(detailOpenTimer);
+        detailOpenTimer = null;
+      }
+    }
+    function openDayDetailDelayed(year, month0, day) {
+      cancelPendingDetail();
+      detailOpenTimer = setTimeout(() => {
+        detailOpenTimer = null;
+        openDayDetail(year, month0, day);
+      }, 260);
     }
 
     function populateSchedWeekEvents(eventsGrid, year, month0, weekDays) {
@@ -1759,6 +1847,7 @@
           endCol,
           title: ev.title,
           color: ev.color || '#3b82f6',
+          startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
           isHoliday: false,
           contLeft,
           contRight,
@@ -1770,7 +1859,9 @@
       segments.sort((a, b) => {
         if (a.priority !== b.priority) return a.priority - b.priority;
         if (a.startCol !== b.startCol) return a.startCol - b.startCol;
-        return (b.endCol - b.startCol) - (a.endCol - a.startCol);
+        const bySpan = (b.endCol - b.startCol) - (a.endCol - a.startCol);
+        if (bySpan !== 0) return bySpan;
+        return (a.startMinutes ?? -1) - (b.startMinutes ?? -1);
       });
 
       // Greedy lane assignment so spanning bars and single-day events never overlap
@@ -1808,6 +1899,13 @@
           (seg.contRight ? ' span-cont-right' : '');
         if (!seg.isHoliday) {
           pill.style.background = seg.color;
+          // Keep text readable on light calendar colors
+          const hex = /^#([0-9a-f]{6})$/i.exec(seg.color || '');
+          if (hex) {
+            const n = parseInt(hex[1], 16);
+            const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+            if (lum > 170) pill.style.color = '#18181b';
+          }
         }
         pill.style.gridColumn = `${seg.startCol + 1} / ${seg.endCol + 2}`;
         pill.style.gridRow = String(seg.lane + 1);
@@ -1821,7 +1919,7 @@
           tappedCol = Math.max(seg.startCol, Math.min(seg.endCol, tappedCol));
           const tappedDay = weekDays[tappedCol] || weekDays[seg.startCol];
           if (tappedDay !== null) {
-            openDayDetail(year, month0, tappedDay);
+            openDayDetailDelayed(year, month0, tappedDay);
           }
         });
 
@@ -1904,7 +2002,7 @@
             num.textContent = String(d);
             head.appendChild(num);
 
-            const openFn = () => openDayDetail(year, month0, d);
+            const openFn = () => openDayDetailDelayed(year, month0, d);
             bgCol.addEventListener('click', openFn);
             head.addEventListener('click', openFn);
           }
@@ -1952,7 +2050,6 @@
 
       const watermark = document.createElement('div');
       watermark.className = 'schedule-watermark';
-      watermark.id = 'scheduleWatermark';
       watermark.textContent = `${state.activeMonth + 1}月`;
       stage.appendChild(watermark);
 
@@ -1964,9 +2061,12 @@
       grid.className = 'schedule-grid';
       grid.id = 'scheduleGrid';
 
+      const blockEls = [];
       state.monthOffsets.forEach((off) => {
         const { year, month0 } = getMonthByOffset(off);
-        grid.appendChild(buildScheduleMonthBlock(year, month0, off));
+        const blk = buildScheduleMonthBlock(year, month0, off);
+        blockEls.push(blk);
+        grid.appendChild(blk);
       });
 
       wrap.appendChild(grid);
@@ -1976,84 +2076,112 @@
       calendarContainer.innerHTML = '';
       calendarContainer.appendChild(block);
 
-      const targetOff = state.activeMonthOffset !== undefined ? state.activeMonthOffset : 0;
-      const targetBlock = grid.querySelector(`.sched-month-block[data-offset="${targetOff}"]`);
+      const targetBlock = blockEls.find((el) => Number(el.dataset.offset) === state.activeMonthOffset);
       if (targetBlock) {
         wrap.scrollTop = targetBlock.offsetTop;
       }
 
       let extending = false;
+      let scrollTicking = false;
       wrap.addEventListener('scroll', () => {
-        const midY = wrap.scrollTop + wrap.clientHeight * 0.35;
-        const blocks = grid.querySelectorAll('.sched-month-block');
-        let foundY = state.activeYear;
-        let foundM = state.activeMonth;
-        let foundOff = state.activeMonthOffset;
-        for (const blk of blocks) {
-          if (blk.offsetTop <= midY) {
-            foundY = Number(blk.dataset.year);
-            foundM = Number(blk.dataset.month);
-            foundOff = Number(blk.dataset.offset);
-          } else {
-            break;
+        if (scrollTicking) return;
+        scrollTicking = true;
+        requestAnimationFrame(() => {
+          scrollTicking = false;
+          const midY = wrap.scrollTop + wrap.clientHeight * 0.35;
+          let foundY = state.activeYear;
+          let foundM = state.activeMonth;
+          let foundOff = state.activeMonthOffset;
+          for (const blk of blockEls) {
+            if (blk.offsetTop <= midY) {
+              foundY = Number(blk.dataset.year);
+              foundM = Number(blk.dataset.month);
+              foundOff = Number(blk.dataset.offset);
+            } else {
+              break;
+            }
           }
-        }
-        if (foundY !== state.activeYear || foundM !== state.activeMonth) {
-          state.activeYear = foundY;
-          state.activeMonth = foundM;
-          state.activeMonthOffset = foundOff;
-          watermark.textContent = `${foundM + 1}月`;
-          ensureMonthFetched(foundY, foundM);
-        }
+          if (foundY !== state.activeYear || foundM !== state.activeMonth) {
+            state.activeYear = foundY;
+            state.activeMonth = foundM;
+            state.activeMonthOffset = foundOff;
+            watermark.textContent = `${foundM + 1}月`;
+            ensureMonthFetched(foundY, foundM);
+            updateEventsInDOM();
+          }
 
-        if (extending) return;
+          if (extending) return;
 
-        // Prepend earlier 3 months seamlessly without interrupting scroll
-        if (wrap.scrollTop < 400) {
-          extending = true;
-          const prevHeight = wrap.scrollHeight;
-          const prevTop = wrap.scrollTop;
-          const firstOff = state.monthOffsets[0];
-          const newOffsets = [firstOff - 3, firstOff - 2, firstOff - 1];
-          state.monthOffsets = [...newOffsets, ...state.monthOffsets];
+          // Prepend earlier 3 months seamlessly without interrupting scroll
+          if (wrap.scrollTop < 400) {
+            extending = true;
+            const prevHeight = wrap.scrollHeight;
+            const prevTop = wrap.scrollTop;
+            const firstOff = state.monthOffsets[0];
+            const newOffsets = [firstOff - 3, firstOff - 2, firstOff - 1];
+            state.monthOffsets = [...newOffsets, ...state.monthOffsets];
 
-          const frag = document.createDocumentFragment();
-          newOffsets.forEach((off) => {
-            const { year, month0 } = getMonthByOffset(off);
-            frag.appendChild(buildScheduleMonthBlock(year, month0, off));
-            ensureMonthFetched(year, month0);
-          });
-          grid.insertBefore(frag, grid.firstChild);
+            const frag = document.createDocumentFragment();
+            const newEls = [];
+            newOffsets.forEach((off) => {
+              const { year, month0 } = getMonthByOffset(off);
+              const blk = buildScheduleMonthBlock(year, month0, off);
+              newEls.push(blk);
+              frag.appendChild(blk);
+              ensureMonthFetched(year, month0);
+            });
+            grid.insertBefore(frag, grid.firstChild);
+            blockEls.unshift(...newEls);
 
-          const addedHeight = wrap.scrollHeight - prevHeight;
-          wrap.scrollTop = prevTop + addedHeight;
-          extending = false;
-        }
+            const addedHeight = wrap.scrollHeight - prevHeight;
+            wrap.scrollTop = prevTop + addedHeight;
+            if (blockEls.length > MAX_MONTH_BLOCKS) {
+              const removeCount = blockEls.length - MAX_MONTH_BLOCKS;
+              blockEls.splice(blockEls.length - removeCount, removeCount)
+                .forEach((el) => el.remove());
+              state.monthOffsets.splice(state.monthOffsets.length - removeCount, removeCount);
+            }
+            extending = false;
+          }
 
-        // Append next 3 months seamlessly without interrupting scroll
-        if (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 400) {
-          extending = true;
-          const lastOff = state.monthOffsets[state.monthOffsets.length - 1];
-          const newOffsets = [lastOff + 1, lastOff + 2, lastOff + 3];
-          state.monthOffsets = [...state.monthOffsets, ...newOffsets];
+          // Append next 3 months seamlessly without interrupting scroll
+          if (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 400) {
+            extending = true;
+            const lastOff = state.monthOffsets[state.monthOffsets.length - 1];
+            const newOffsets = [lastOff + 1, lastOff + 2, lastOff + 3];
+            state.monthOffsets = [...state.monthOffsets, ...newOffsets];
 
-          const frag = document.createDocumentFragment();
-          newOffsets.forEach((off) => {
-            const { year, month0 } = getMonthByOffset(off);
-            frag.appendChild(buildScheduleMonthBlock(year, month0, off));
-            ensureMonthFetched(year, month0);
-          });
-          grid.appendChild(frag);
-          extending = false;
-        }
+            const frag = document.createDocumentFragment();
+            newOffsets.forEach((off) => {
+              const { year, month0 } = getMonthByOffset(off);
+              const blk = buildScheduleMonthBlock(year, month0, off);
+              blockEls.push(blk);
+              frag.appendChild(blk);
+              ensureMonthFetched(year, month0);
+            });
+            grid.appendChild(frag);
+            if (blockEls.length > MAX_MONTH_BLOCKS) {
+              const removeCount = blockEls.length - MAX_MONTH_BLOCKS;
+              const removed = blockEls.splice(0, removeCount);
+              const removedHeight = removed.reduce((sum, el) => sum + el.offsetHeight, 0);
+              removed.forEach((el) => el.remove());
+              state.monthOffsets.splice(0, removeCount);
+              wrap.scrollTop = Math.max(0, wrap.scrollTop - removedHeight);
+            }
+            extending = false;
+          }
+        });
       }, { passive: true });
     }
 
     // Update only the event lists/cells in existing DOM so scroll position is NEVER disturbed
     function updateEventsInDOM() {
+      const nearActive = (off) => Math.abs(off - state.activeMonthOffset) <= 2;
       if (state.viewMode === 'schedule') {
         const weekRows = document.querySelectorAll('#scheduleGrid .sched-week-row');
         weekRows.forEach((row) => {
+          const block = row.closest('.sched-month-block');
+          if (block && !nearActive(Number(block.dataset.offset))) return;
           const y = Number(row.dataset.year);
           const m0 = Number(row.dataset.month);
           const weekDays = JSON.parse(row.dataset.weekDays || '[]');
@@ -2065,6 +2193,7 @@
       } else {
         const sections = document.querySelectorAll('#verticalMonthsScroll .month-section');
         sections.forEach((sec) => {
+          if (!nearActive(Number(sec.dataset.offset))) return;
           const y = Number(sec.dataset.year);
           const m0 = Number(sec.dataset.month);
           const agendaWrap = sec.querySelector('.month-agenda');
@@ -2089,16 +2218,24 @@
     }
 
     function goToday() {
+      cancelPendingDetail();
       const now = new Date();
       state.activeYear = now.getFullYear();
       state.activeMonth = now.getMonth();
       state.activeMonthOffset = 0;
+      if (!state.monthOffsets.includes(0)) {
+        state.monthOffsets = [];
+        for (let o = -3; o <= 6; o++) state.monthOffsets.push(o);
+        renderFull();
+        refreshEvents(true);
+        return;
+      }
 
       if (state.viewMode === 'schedule') {
         const wrap = document.getElementById('scheduleGridWrap');
         const target = document.querySelector('#scheduleGrid .sched-month-block[data-offset="0"]');
         if (wrap && target) {
-          wrap.scrollTo({ top: target.offsetTop, behavior: 'smooth' });
+          wrap.scrollTo?.({ top: target.offsetTop, behavior: 'smooth' });
         } else {
           renderFull();
         }
@@ -2106,7 +2243,7 @@
         const scrollWrap = document.getElementById('verticalMonthsScroll');
         const target = scrollWrap && scrollWrap.querySelector('.month-section[data-offset="0"]');
         if (scrollWrap && target) {
-          scrollWrap.scrollTo({ top: target.offsetTop, behavior: 'smooth' });
+          scrollWrap.scrollTo?.({ top: target.offsetTop, behavior: 'smooth' });
         } else {
           renderFull();
         }
@@ -2114,7 +2251,10 @@
       refreshEvents(true);
     }
 
+    let flipping = false;
     function flipViewMode(direction) {
+      if (flipping) return;
+      flipping = true;
       const nextMode = state.viewMode === 'schedule' ? 'single' : 'schedule';
       const outClass = direction === 'left' ? 'flip-out-left' : 'flip-out-right';
       flipInner.classList.add(outClass);
@@ -2124,27 +2264,33 @@
         localStorage.setItem(STORAGE_KEYS.viewMode, state.viewMode);
         renderFull();
         flipInner.classList.remove(outClass);
-        if (state.viewMode === 'schedule') {
-          refreshEvents(true);
-        }
+        flipping = false;
+        refreshEvents(true);
       }, 170);
     }
 
     // Touch Gesture Handling: Lock vertical scroll so horizontal flip never misfires
     let touchStartX = 0;
     let touchStartY = 0;
+    let touchId = null;
     let isVerticalScroll = false;
     let lastTapTime = 0;
+    let suppressClickUntil = 0;
 
     flipStage.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length !== 1) {
+        touchId = null;
+        return;
+      }
+      touchId = e.touches[0].identifier;
       touchStartX = e.touches[0].clientX;
       touchStartY = e.touches[0].clientY;
       isVerticalScroll = false;
     }, { passive: true });
 
     flipStage.addEventListener('touchmove', (e) => {
-      if (e.touches.length !== 1 || isVerticalScroll) return;
+      if (touchId === null || e.touches.length !== 1 || isVerticalScroll) return;
+      if (e.touches[0].identifier !== touchId) return;
       const dx = e.touches[0].clientX - touchStartX;
       const dy = e.touches[0].clientY - touchStartY;
       if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
@@ -2152,22 +2298,39 @@
       }
     }, { passive: true });
 
+    flipStage.addEventListener('touchcancel', () => {
+      touchId = null;
+      isVerticalScroll = false;
+    }, { passive: true });
+
+    // A swipe that flips the view must not also click the pill under the finger
+    flipStage.addEventListener('click', (e) => {
+      if (Date.now() < suppressClickUntil) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
+
     flipStage.addEventListener('touchend', (e) => {
-      if (e.changedTouches.length !== 1) return;
+      if (touchId === null || e.changedTouches.length !== 1) return;
+      if (e.changedTouches[0].identifier !== touchId) return;
+      touchId = null;
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
 
       // Clear horizontal flip only when not vertically scrolling
       if (!isVerticalScroll && Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 2.0) {
+        suppressClickUntil = Date.now() + 500;
         flipViewMode(dx < 0 ? 'left' : 'right');
         lastTapTime = 0;
         return;
       }
 
-      // Double tap returns to Today
+      // Double tap returns to Today (and cancels the pending detail open)
       if (!isVerticalScroll && Math.abs(dx) < 12 && Math.abs(dy) < 12) {
         const now = Date.now();
         if (now - lastTapTime < 300) {
+          suppressClickUntil = Date.now() + 500;
           goToday();
           lastTapTime = 0;
         } else {
@@ -2177,6 +2340,7 @@
     }, { passive: true });
 
     flipStage.addEventListener('dblclick', () => {
+      suppressClickUntil = Date.now() + 500;
       goToday();
     });
 
@@ -2189,7 +2353,7 @@
 
     settingsBtn.addEventListener('click', () => {
       clientIdInput.value = state.clientId;
-      sampleEventsToggle.checked = state.sampleEvents;
+      googleLogoutBtn.style.display = state.connected ? 'inline-block' : 'none';
       applyFontSizes();
       renderCalendarChoices();
       settingsModal.classList.add('open');
@@ -2247,15 +2411,19 @@
     });
 
     resetCalendarsBtn.addEventListener('click', () => {
-      state.normalCalendars = [];
       const primary = state.calendars.find((c) => c.primary) || state.calendars[0];
+      state.normalCalendars = primary ? [primary.id] : [];
       state.scheduleCalendars = primary ? [primary.id] : [];
+      state.normalCalendarsInitialized = true;
+      state.scheduleCalendarsInitialized = true;
+      localStorage.setItem(STORAGE_KEYS.normalCalendarsInitialized, 'true');
       localStorage.setItem(STORAGE_KEYS.normalCalendars, JSON.stringify(state.normalCalendars));
       localStorage.setItem(STORAGE_KEYS.scheduleCalendars, JSON.stringify(state.scheduleCalendars));
       renderCalendarChoices();
+      dataGeneration++;
+      state.fetchedMonths.clear();
+      state.fetchedAt = {};
       if (state.connected) {
-        state.eventsByMonth = {};
-        state.fetchedMonths.clear();
         refreshEvents(true);
       } else {
         updateEventsInDOM();
@@ -2264,29 +2432,27 @@
 
     // Font Size Listeners
     normalDateSizeInput.addEventListener('input', () => {
-      state.fontSizes.normalDate = Math.max(14, Number(normalDateSizeInput.value));
+      state.fontSizes.normalDate = Math.max(15, Number(normalDateSizeInput.value));
       saveFontSizes();
     });
     normalEventSizeInput.addEventListener('input', () => {
-      state.fontSizes.normalEvent = Math.max(14, Number(normalEventSizeInput.value));
+      state.fontSizes.normalEvent = Math.max(15, Number(normalEventSizeInput.value));
       saveFontSizes();
     });
     schedDateSizeInput.addEventListener('input', () => {
-      state.fontSizes.schedDate = Math.max(14, Number(schedDateSizeInput.value));
+      state.fontSizes.schedDate = Math.max(12, Number(schedDateSizeInput.value));
       saveFontSizes();
     });
     schedEventSizeInput.addEventListener('input', () => {
-      state.fontSizes.schedEvent = Math.max(14, Number(schedEventSizeInput.value));
+      state.fontSizes.schedEvent = Math.max(12, Number(schedEventSizeInput.value));
       saveFontSizes();
     });
 
-    sampleEventsToggle.addEventListener('change', () => {
-      state.sampleEvents = sampleEventsToggle.checked;
-      localStorage.setItem(STORAGE_KEYS.sampleEvents, String(state.sampleEvents));
-      updateEventsInDOM();
-    });
 
     // Google Calendar Integration
+    let dataGeneration = 0; // bumped when selection/logout invalidates in-flight fetches
+    let authGeneration = 0; // bumped when a pending token request must be ignored
+
     function renderCalendarChoices() {
       calendarChoicesWrap.innerHTML = '';
       if (!state.calendars.length) return;
@@ -2312,7 +2478,7 @@
 
         const name = document.createElement('span');
         name.className = 'cal-name-text';
-        name.textContent = cal.summary;
+        name.textContent = cal.summary || cal.id;
 
         nameWrap.appendChild(swatch);
         nameWrap.appendChild(name);
@@ -2328,10 +2494,13 @@
           } else {
             state.normalCalendars = state.normalCalendars.filter((id) => id !== cal.id);
           }
+          state.normalCalendarsInitialized = true;
           localStorage.setItem(STORAGE_KEYS.normalCalendars, JSON.stringify(state.normalCalendars));
+          localStorage.setItem(STORAGE_KEYS.normalCalendarsInitialized, 'true');
+          dataGeneration++;
+          state.fetchedMonths.clear();
+          state.fetchedAt = {};
           if (state.connected) {
-            state.eventsByMonth = {};
-            state.fetchedMonths.clear();
             refreshEvents(true);
           } else {
             updateEventsInDOM();
@@ -2351,9 +2520,10 @@
             state.scheduleCalendars = state.scheduleCalendars.filter((id) => id !== cal.id);
           }
           localStorage.setItem(STORAGE_KEYS.scheduleCalendars, JSON.stringify(state.scheduleCalendars));
+          dataGeneration++;
+          state.fetchedMonths.clear();
+          state.fetchedAt = {};
           if (state.connected) {
-            state.eventsByMonth = {};
-            state.fetchedMonths.clear();
             refreshEvents(true);
           } else {
             updateEventsInDOM();
@@ -2371,25 +2541,42 @@
     }
 
     async function fetchCalendarList() {
-      const res = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
-        headers: { Authorization: `Bearer ${state.accessToken}` }
-      });
-      if (!res.ok) throw new Error('カレンダー一覧の取得に失敗しました');
-      const data = await res.json();
-      state.calendars = (data.items || []).map((c) => ({
+      const items = [];
+      let pageToken = '';
+      do {
+        const url = 'https://www.googleapis.com/calendar/v3/users/me/calendarList?' +
+          new URLSearchParams(pageToken ? { maxResults: '250', pageToken } : { maxResults: '250' });
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${state.accessToken}` }
+        });
+        if (!res.ok) throw new Error('カレンダー一覧の取得に失敗しました');
+        const data = await res.json();
+        items.push(...(data.items || []));
+        pageToken = data.nextPageToken || '';
+      } while (pageToken);
+      state.calendars = items.map((c) => ({
         id: c.id,
-        summary: c.summaryOverride || c.summary,
+        summary: c.summaryOverride || c.summary || c.id,
         backgroundColor: c.backgroundColor || '#3b82f6',
         primary: !!c.primary
       }));
       localStorage.setItem(STORAGE_KEYS.calendarsMeta, JSON.stringify(state.calendars));
 
-      if (state.scheduleCalendars.length === 0) {
-        const primary = state.calendars.find((c) => c.primary) || state.calendars[0];
-        if (primary) {
-          state.scheduleCalendars = [primary.id];
-          localStorage.setItem(STORAGE_KEYS.scheduleCalendars, JSON.stringify(state.scheduleCalendars));
-        }
+      // Auto-select defaults only until the user makes a choice;
+      // an intentionally empty selection must stay empty.
+      const primary = state.calendars.find((c) => c.primary) || state.calendars[0];
+      if (!state.scheduleCalendarsInitialized && state.scheduleCalendars.length === 0 && primary) {
+        state.scheduleCalendars = [primary.id];
+        state.scheduleCalendarsInitialized = true;
+        localStorage.setItem(STORAGE_KEYS.scheduleCalendars, JSON.stringify(state.scheduleCalendars));
+      }
+      if (!state.normalCalendarsInitialized && state.normalCalendars.length === 0) {
+        state.normalCalendars = state.scheduleCalendars.length > 0
+          ? [...state.scheduleCalendars]
+          : (primary ? [primary.id] : []);
+        state.normalCalendarsInitialized = true;
+        localStorage.setItem(STORAGE_KEYS.normalCalendars, JSON.stringify(state.normalCalendars));
+        localStorage.setItem(STORAGE_KEYS.normalCalendarsInitialized, 'true');
       }
       renderCalendarChoices();
     }
@@ -2399,6 +2586,7 @@
       if (!state.accessToken || calIds.length === 0) {
         return false;
       }
+      const generation = dataGeneration;
       const monthKey = `${year}-${pad2(month0 + 1)}`;
       if (!quiet) syncStatus.textContent = '予定を読み込み中...';
 
@@ -2407,115 +2595,135 @@
       const timeMin = monthStart.toISOString();
       const timeMax = monthEnd.toISOString();
       const collected = [];
-      let anySuccess = false;
+      let failures = 0;
 
-      try {
-        for (const calId of calIds) {
-          const meta = state.calendars.find((c) => c.id === calId);
-          const color = meta ? meta.backgroundColor : '#3b82f6';
-          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?` +
-            new URLSearchParams({
+      for (const calId of calIds) {
+        const meta = state.calendars.find((c) => c.id === calId);
+        const color = meta ? meta.backgroundColor : '#3b82f6';
+        let pageToken = '';
+        try {
+          do {
+            const params = {
               timeMin,
               timeMax,
               singleEvents: 'true',
               orderBy: 'startTime',
               maxResults: '250'
+            };
+            if (pageToken) params.pageToken = pageToken;
+            const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?` +
+              new URLSearchParams(params);
+            const res = await fetch(url, {
+              headers: { Authorization: `Bearer ${state.accessToken}` }
             });
-          const res = await fetch(url, {
-            headers: { Authorization: `Bearer ${state.accessToken}` }
-          });
-          if (res.status === 401) {
-            state.tokenExpiresAt = 0;
-            continue;
-          }
-          if (!res.ok) continue;
-          anySuccess = true;
-          const data = await res.json();
-          (data.items || []).forEach((ev) => {
-            const startRaw = ev.start && (ev.start.date || ev.start.dateTime);
-            const endRaw = ev.end && (ev.end.date || ev.end.dateTime);
-            if (!startRaw) return;
-
-            const isAllDay = !!ev.start.date;
-            const startDt = new Date(isAllDay ? startRaw + 'T00:00:00' : startRaw);
-            let endDt = endRaw ? new Date(isAllDay ? endRaw + 'T00:00:00' : endRaw) : new Date(startDt);
-            if (isAllDay) {
-              endDt = new Date(endDt.getTime() - 86400000);
-            } else if (
-              endDt.getHours() === 0 &&
-              endDt.getMinutes() === 0 &&
-              endDt.getSeconds() === 0 &&
-              endDt > startDt
-            ) {
-              endDt = new Date(endDt.getTime() - 86400000);
+            if (res.status === 401) {
+              state.tokenExpiresAt = 0;
+              throw new Error('unauthorized');
             }
-            if (endDt < startDt) endDt = new Date(startDt);
+            if (!res.ok) throw new Error(`http ${res.status}`);
+            const data = await res.json();
+            pageToken = data.nextPageToken || '';
+            (data.items || []).forEach((ev) => {
+              if (ev.status === 'cancelled') return;
+              const selfAttendee = (ev.attendees || []).find((a) => a.self);
+              if (selfAttendee && selfAttendee.responseStatus === 'declined') return;
+              const startRaw = ev.start && (ev.start.date || ev.start.dateTime);
+              const endRaw = ev.end && (ev.end.date || ev.end.dateTime);
+              if (!startRaw) return;
 
-            const fullStartYear = startDt.getFullYear();
-            const fullStartMonth = startDt.getMonth();
-            const fullStartDay = startDt.getDate();
-            const fullEndYear = endDt.getFullYear();
-            const fullEndMonth = endDt.getMonth();
-            const fullEndDay = endDt.getDate();
-            const isMultiDay =
-              fullStartYear !== fullEndYear ||
-              fullStartMonth !== fullEndMonth ||
-              fullStartDay !== fullEndDay;
-
-            const evId = ev.id || `${ev.summary || ''}_${startRaw}`;
-            const eventKey = `${calId}::${evId}::${startRaw}`;
-
-            const cur = new Date(Math.max(startDt.getTime(), monthStart.getTime()));
-            cur.setHours(0, 0, 0, 0);
-            const last = new Date(Math.min(endDt.getTime(), monthEnd.getTime()));
-            last.setHours(0, 0, 0, 0);
-
-            while (cur <= last) {
-              if (cur.getFullYear() === year && cur.getMonth() === month0) {
-                collected.push({
-                  calId,
-                  eventKey,
-                  date: `${year}-${pad2(month0 + 1)}-${pad2(cur.getDate())}`,
-                  day: cur.getDate(),
-                  title: ev.summary || '(タイトルなし)',
-                  color,
-                  isMultiDay,
-                  fullStartYear,
-                  fullStartMonth,
-                  fullStartDay,
-                  fullEndYear,
-                  fullEndMonth,
-                  fullEndDay
-                });
+              const isAllDay = !!ev.start.date;
+              const startDt = new Date(isAllDay ? startRaw + 'T00:00:00' : startRaw);
+              let endDt = endRaw ? new Date(isAllDay ? endRaw + 'T00:00:00' : endRaw) : new Date(startDt);
+              if (isAllDay) {
+                endDt = new Date(endDt.getTime() - 86400000);
+              } else if (
+                endDt.getHours() === 0 &&
+                endDt.getMinutes() === 0 &&
+                endDt.getSeconds() === 0 &&
+                endDt > startDt
+              ) {
+                endDt = new Date(endDt.getTime() - 86400000);
               }
-              cur.setDate(cur.getDate() + 1);
-            }
-          });
+              if (endDt < startDt) endDt = new Date(startDt);
+
+              const fullStartYear = startDt.getFullYear();
+              const fullStartMonth = startDt.getMonth();
+              const fullStartDay = startDt.getDate();
+              const fullEndYear = endDt.getFullYear();
+              const fullEndMonth = endDt.getMonth();
+              const fullEndDay = endDt.getDate();
+              const isMultiDay =
+                fullStartYear !== fullEndYear ||
+                fullStartMonth !== fullEndMonth ||
+                fullStartDay !== fullEndDay;
+              const startMinutes = isAllDay ? -1 : startDt.getHours() * 60 + startDt.getMinutes();
+              const endMinutes = isAllDay ? -1 : endDt.getHours() * 60 + endDt.getMinutes();
+
+              const evId = ev.id || `${ev.summary || ''}_${startRaw}`;
+              const eventKey = `${calId}::${evId}::${startRaw}`;
+
+              const cur = new Date(Math.max(startDt.getTime(), monthStart.getTime()));
+              cur.setHours(0, 0, 0, 0);
+              const last = new Date(Math.min(endDt.getTime(), monthEnd.getTime()));
+              last.setHours(0, 0, 0, 0);
+
+              while (cur <= last) {
+                if (cur.getFullYear() === year && cur.getMonth() === month0) {
+                  collected.push({
+                    calId,
+                    eventKey,
+                    date: `${year}-${pad2(month0 + 1)}-${pad2(cur.getDate())}`,
+                    day: cur.getDate(),
+                    title: ev.summary || '(タイトルなし)',
+                    color,
+                    startMinutes,
+                    endMinutes,
+                    isAllDay,
+                    isMultiDay,
+                    fullStartYear,
+                    fullStartMonth,
+                    fullStartDay,
+                    fullEndYear,
+                    fullEndMonth,
+                    fullEndDay
+                  });
+                }
+                cur.setDate(cur.getDate() + 1);
+              }
+            });
+          } while (pageToken);
+        } catch (err) {
+          failures++;
         }
-        if (!anySuccess) {
-          if (!quiet) syncStatus.textContent = '予定の取得に失敗しました';
-          return false;
-        }
-        state.eventsByMonth[monthKey] = collected;
-        state.fetchedMonths.add(monthKey);
-        syncStatus.textContent = '';
-        return true;
-      } catch (err) {
+      }
+
+      // Selection changed or logged out while fetching: discard stale results.
+      if (generation !== dataGeneration) return false;
+      // Any failure keeps the previously displayed month instead of blanking it.
+      if (failures > 0) {
         if (!quiet) syncStatus.textContent = '予定の取得に失敗しました';
         return false;
       }
+      state.eventsByMonth[monthKey] = collected;
+      state.fetchedMonths.add(monthKey);
+      state.fetchedAt[monthKey] = Date.now();
+      return true;
     }
 
+    const fetchingMonths = new Set();
     async function ensureMonthFetched(year, month0) {
       if (!state.accessToken) return;
       const monthKey = `${year}-${pad2(month0 + 1)}`;
-      if (state.fetchedMonths.has(monthKey)) return;
-      state.fetchedMonths.add(monthKey);
-      const ok = await fetchMonthEvents(year, month0, true);
-      if (ok) {
-        updateEventsInDOM();
-      } else {
-        state.fetchedMonths.delete(monthKey);
+      if (fetchingMonths.has(monthKey)) return;
+      const fresh = state.fetchedMonths.has(monthKey) &&
+        Date.now() - (state.fetchedAt[monthKey] || 0) < 5 * 60 * 1000;
+      if (fresh) return;
+      fetchingMonths.add(monthKey);
+      try {
+        const ok = await fetchMonthEvents(year, month0, true);
+        if (ok) updateEventsInDOM();
+      } finally {
+        fetchingMonths.delete(monthKey);
       }
     }
 
@@ -2523,15 +2731,20 @@
     let tokenClient = null;
     let tokenClientForId = '';
     let tokenWaiters = [];
+    let pendingAuthGeneration = -1;
 
     function getTokenClient() {
       if (!window.google || !google.accounts || !google.accounts.oauth2) return null;
       if (!tokenClient || tokenClientForId !== state.clientId) {
         tokenClientForId = state.clientId;
+        const clientIdAtInit = state.clientId;
         tokenClient = google.accounts.oauth2.initTokenClient({
           client_id: state.clientId,
           scope: 'https://www.googleapis.com/auth/calendar.readonly',
           callback: (resp) => {
+            // Ignore late callbacks after logout or a client ID change.
+            if (pendingAuthGeneration !== authGeneration || clientIdAtInit !== state.clientId) return;
+            pendingAuthGeneration = -1;
             const waiters = tokenWaiters;
             tokenWaiters = [];
             if (resp.error) {
@@ -2546,6 +2759,8 @@
             waiters.forEach((w) => w.resolve());
           },
           error_callback: (err) => {
+            if (pendingAuthGeneration !== authGeneration || clientIdAtInit !== state.clientId) return;
+            pendingAuthGeneration = -1;
             const waiters = tokenWaiters;
             tokenWaiters = [];
             waiters.forEach((w) => w.reject(err));
@@ -2555,7 +2770,15 @@
       return tokenClient;
     }
 
-    function requestToken(prompt) {
+    function invalidatePendingToken(reason) {
+      authGeneration++;
+      pendingAuthGeneration = -1;
+      const waiters = tokenWaiters;
+      tokenWaiters = [];
+      waiters.forEach((w) => w.reject(new Error(reason)));
+    }
+
+    function requestToken(prompt, timeoutMs) {
       return new Promise((resolve, reject) => {
         const tc = getTokenClient();
         if (!tc) {
@@ -2565,9 +2788,22 @@
         const first = tokenWaiters.length === 0;
         tokenWaiters.push({ resolve, reject });
         if (first) {
+          pendingAuthGeneration = authGeneration;
+          if (timeoutMs) {
+            // Silent requests must not hang forever (it would stall auto-refresh).
+            // A late callback still stores the token; only the waiters time out.
+            setTimeout(() => {
+              if (pendingAuthGeneration === authGeneration && tokenWaiters.length > 0) {
+                const waiters = tokenWaiters;
+                tokenWaiters = [];
+                waiters.forEach((w) => w.reject(new Error('token request timed out')));
+              }
+            }, timeoutMs);
+          }
           try {
             tc.requestAccessToken({ prompt });
           } catch (e) {
+            pendingAuthGeneration = -1;
             tokenWaiters = [];
             reject(e);
           }
@@ -2578,7 +2814,7 @@
     async function ensureFreshToken() {
       if (state.accessToken && state.tokenExpiresAt - Date.now() > 5 * 60 * 1000) return true;
       try {
-        await requestToken('');
+        await requestToken('', 15000);
         return true;
       } catch (e) {
         return false;
@@ -2586,14 +2822,22 @@
     }
 
     let refreshing = false;
+    let pendingForceRefresh = false;
     let lastRefreshAt = 0;
 
     async function refreshEvents(force) {
-      if (refreshing || !state.clientId || !state.connected) return;
+      if (refreshing) {
+        // A forced refresh requested mid-flight (e.g. selection change) runs after.
+        if (force) pendingForceRefresh = true;
+        return;
+      }
+      if (!state.clientId || !state.connected) return;
       if (!force && Date.now() - lastRefreshAt < 60 * 1000) return;
       refreshing = true;
+      const generation = dataGeneration;
       try {
         const ok = await ensureFreshToken();
+        if (!state.connected || generation !== dataGeneration) return;
         if (!ok) {
           syncStatus.textContent = '自動更新が止まっています。設定の「Google連携 / 更新」を押してください';
           googleStatusText.textContent = '自動で再認証できませんでした。「Google連携 / 更新」を押してください。';
@@ -2604,23 +2848,62 @@
           new Date(state.activeYear, state.activeMonth, 1),
           new Date(state.activeYear, state.activeMonth + 1, 1)
         ];
+        let allOk = true;
         for (const dt of targets) {
-          await fetchMonthEvents(dt.getFullYear(), dt.getMonth(), true);
+          const ok = await fetchMonthEvents(dt.getFullYear(), dt.getMonth(), true);
+          if (!ok) allOk = false;
         }
+        if (!state.connected || generation !== dataGeneration) return;
         updateEventsInDOM();
-        lastRefreshAt = Date.now();
+        if (allOk) {
+          lastRefreshAt = Date.now();
+          const now = new Date();
+          syncStatus.textContent = `最終更新 ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+        } else {
+          syncStatus.textContent = '予定の取得に失敗しました（表示中の予定はそのままです）';
+        }
       } finally {
         refreshing = false;
+        if (pendingForceRefresh) {
+          pendingForceRefresh = false;
+          refreshEvents(true);
+        }
       }
     }
 
+    let lastKnownDateKey = (() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    })();
+    function checkDayRollover() {
+      const now = new Date();
+      const key = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+      if (key === lastKnownDateKey) return;
+      lastKnownDateKey = key;
+      // Re-anchor month offsets to the new current month, keeping the viewed month.
+      const diff = (state.activeYear - now.getFullYear()) * 12 + (state.activeMonth - now.getMonth());
+      state.activeMonthOffset = diff;
+      state.monthOffsets = [];
+      for (let o = diff - 3; o <= diff + 6; o++) state.monthOffsets.push(o);
+      renderFull();
+    }
+
     setInterval(() => {
-      if (document.visibilityState === 'visible') refreshEvents(false);
+      if (document.visibilityState === 'visible') {
+        checkDayRollover();
+        refreshEvents(false);
+      }
     }, 5 * 60 * 1000);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') refreshEvents(false);
+      if (document.visibilityState === 'visible') {
+        checkDayRollover();
+        refreshEvents(false);
+      }
     });
-    window.addEventListener('focus', () => refreshEvents(false));
+    window.addEventListener('focus', () => {
+      checkDayRollover();
+      refreshEvents(false);
+    });
 
     async function autoConnect() {
       if (!state.clientId || !state.connected) return;
@@ -2629,14 +2912,20 @@
       }
       if (!(window.google && google.accounts && google.accounts.oauth2)) return;
       try {
-        await requestToken('');
+        await requestToken('', 15000);
         googleStatusText.textContent = 'Googleカレンダーと連携しました。';
-        await fetchCalendarList();
-        await refreshEvents(true);
       } catch (e) {
+        if (e && e.message === 'logged out') return;
         syncStatus.textContent = 'Googleカレンダー未連携（設定から連携してください）';
         googleStatusText.textContent = '自動連携できませんでした。「Google連携 / 更新」を押してください。';
+        return;
       }
+      try {
+        await fetchCalendarList();
+      } catch (e) {
+        googleStatusText.textContent = 'カレンダー一覧の取得に失敗しました（前回の設定で表示します）。';
+      }
+      await refreshEvents(true);
     }
 
     googleConnectBtn.addEventListener('click', async () => {
@@ -2644,6 +2933,12 @@
       if (!cid) {
         googleStatusText.textContent = 'クライアントIDを入力してください。';
         return;
+      }
+      if (cid !== state.clientId) {
+        invalidatePendingToken('client id changed');
+        dataGeneration++;
+        state.accessToken = null;
+        state.tokenExpiresAt = 0;
       }
       state.clientId = cid;
       localStorage.setItem(STORAGE_KEYS.clientId, cid);
@@ -2661,14 +2956,22 @@
         }
         googleStatusText.textContent = 'Googleカレンダーと連携しました。';
         state.fetchedMonths.clear();
-        await fetchCalendarList();
+        state.fetchedAt = {};
+        try {
+          await fetchCalendarList();
+        } catch (e) {
+          googleStatusText.textContent = 'カレンダー一覧の取得に失敗しました（前回の設定で表示します）。';
+        }
         await refreshEvents(true);
       } catch (e) {
+        if (e && e.message === 'logged out') return;
         googleStatusText.textContent = '認証がキャンセルまたは失敗しました。';
       }
     });
 
     googleLogoutBtn.addEventListener('click', () => {
+      invalidatePendingToken('logged out');
+      dataGeneration++;
       if (state.accessToken && window.google && google.accounts && google.accounts.oauth2) {
         google.accounts.oauth2.revoke(state.accessToken);
       }
@@ -2678,6 +2981,7 @@
       localStorage.setItem(STORAGE_KEYS.connected, 'false');
       state.eventsByMonth = {};
       state.fetchedMonths.clear();
+      state.fetchedAt = {};
       googleLogoutBtn.style.display = 'none';
       googleStatusText.textContent = '連携を解除しました。';
       syncStatus.textContent = '';
@@ -2685,8 +2989,18 @@
     });
 
     if ('serviceWorker' in navigator) {
+      const hadController = !!navigator.serviceWorker.controller;
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !swReloading) {
+          swReloading = true;
+          location.reload();
+        }
+      });
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.register('./sw.js')
+          .then((reg) => reg.update())
+          .catch(() => {});
       });
     }
 
