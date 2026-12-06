@@ -342,6 +342,13 @@
     .month-picker-item.is-current { color: var(--accent); font-weight: 700; }
     .month-picker-item.is-active { background: var(--today-bg); }
     .month-picker-note { font-size: 13px; color: var(--text-sub); }
+    .month-event-left {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      min-width: 0;
+    }
+    .month-picker-item.is-holiday-item { color: var(--holiday-agenda); }
     .agenda-empty {
       font-size: var(--normal-event-size);
       color: var(--text-muted);
@@ -1152,9 +1159,9 @@
 
   <!-- Month Picker Modal -->
   <div class="modal-backdrop" id="monthPickerModal">
-    <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="月を選ぶ">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="月の予定一覧">
       <div class="modal-header">
-        <h2 class="modal-title">月を選ぶ</h2>
+        <h2 class="modal-title" id="monthPickerTitle">月の予定</h2>
         <button class="close-btn" id="closeMonthPickerBtn" type="button">閉じる</button>
       </div>
       <ul class="month-picker-list" id="monthPickerList"></ul>
@@ -2905,74 +2912,78 @@
       }
     }
 
-    function jumpToMonthOffset(offset) {
-      const { year, month0 } = getMonthByOffset(offset);
-      state.activeYear = year;
-      state.activeMonth = month0;
-      state.activeMonthOffset = offset;
-      if (!state.monthOffsets.includes(offset)) {
-        state.monthOffsets = [];
-        for (let o = offset - 3; o <= offset + 6; o++) state.monthOffsets.push(o);
-        renderFull();
-        ensureMonthFetched(year, month0);
-        refreshEvents(true);
-        return;
-      }
-      if (state.viewMode === 'schedule') {
-        const wrap = document.getElementById('scheduleGridWrap');
-        const target = document.querySelector(
-          `#scheduleGrid .sched-month-block[data-offset="${offset}"]`);
-        if (wrap && target) {
-          wrap.scrollTo?.({ top: target.offsetTop, behavior: 'smooth' });
-        } else {
-          renderFull();
-        }
-      } else {
-        const scrollWrap = document.getElementById('verticalMonthsScroll');
-        const target = scrollWrap &&
-          scrollWrap.querySelector(`.month-section[data-offset="${offset}"]`);
-        if (scrollWrap && target) {
-          scrollWrap.scrollTo?.({ top: target.offsetTop, behavior: 'smooth' });
-        } else {
-          renderFull();
-        }
-      }
-      ensureMonthFetched(year, month0);
-      refreshEvents(false);
-    }
-
     const monthPickerModal = document.getElementById('monthPickerModal');
     const monthPickerList = document.getElementById('monthPickerList');
-    function openMonthPicker() {
+    function openMonthEvents(year, month0) {
+      document.getElementById('monthPickerTitle').textContent =
+        `${year}年${month0 + 1}月の予定`;
       monthPickerList.innerHTML = '';
-      let activeItem = null;
-      for (let offset = -12; offset <= 24; offset++) {
-        const { year, month0 } = getMonthByOffset(offset);
-        const li = document.createElement('li');
-        li.className = 'month-picker-item' +
-          (offset === 0 ? ' is-current' : '') +
-          (offset === state.activeMonthOffset ? ' is-active' : '');
-        const label = document.createElement('span');
-        label.textContent = `${year}年${month0 + 1}月`;
-        li.appendChild(label);
-        if (offset === 0) {
-          const note = document.createElement('span');
-          note.className = 'month-picker-note';
-          note.textContent = '今月';
-          li.appendChild(note);
+      const mode = state.viewMode === 'schedule' ? 'schedule' : 'normal';
+      const holidays = getJapaneseHolidays(year);
+      const monthPrefix = `${year}-${pad2(month0 + 1)}-`;
+      const items = [];
+      Object.keys(holidays).forEach((k) => {
+        if (k.startsWith(monthPrefix)) {
+          items.push({
+            sortDay: parseInt(k.slice(8, 10), 10), sortOrder: 0,
+            startMinutes: -1,
+            dateLabel: `${parseInt(k.slice(8, 10), 10)}日`,
+            title: holidays[k], isHoliday: true
+          });
         }
-        li.addEventListener('click', () => {
-          monthPickerModal.classList.remove('open');
-          jumpToMonthOffset(offset);
+      });
+      const seenKeys = new Set();
+      getEventsForMode(year, month0, mode).forEach((ev) => {
+        const key = ev.eventKey || `${ev.calId}::${ev.date}::${ev.title}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        items.push({
+          sortDay: (ev.fullStartYear === year && ev.fullStartMonth === month0)
+            ? ev.fullStartDay : 1,
+          sortOrder: 1,
+          startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
+          dateLabel: formatNormalEventDate(ev, year, month0),
+          title: ev.title, color: ev.color, isHoliday: false, evRef: ev
         });
-        if (offset === state.activeMonthOffset) activeItem = li;
+      });
+      items.sort((a, b) => a.sortDay - b.sortDay ||
+        a.sortOrder - b.sortOrder || a.startMinutes - b.startMinutes);
+      if (items.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'month-picker-item';
+        li.textContent = '予定はありません';
         monthPickerList.appendChild(li);
       }
+      items.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'month-picker-item' + (item.isHoliday ? ' is-holiday-item' : '');
+        const left = document.createElement('span');
+        left.className = 'month-event-left';
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'agenda-date';
+        dateSpan.textContent = item.dateLabel;
+        left.appendChild(dateSpan);
+        if (!item.isHoliday) {
+          const dot = document.createElement('span');
+          dot.className = 'agenda-dot';
+          dot.style.background = item.color || '#3b82f6';
+          left.appendChild(dot);
+        }
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'agenda-title';
+        titleSpan.textContent = item.title;
+        left.appendChild(titleSpan);
+        li.appendChild(left);
+        if (item.evRef && item.evRef.eventId) {
+          li.addEventListener('click', () => {
+            monthPickerModal.classList.remove('open');
+            openEventEditor(item.evRef);
+          });
+        }
+        monthPickerList.appendChild(li);
+      });
       monthPickerModal.classList.add('open');
-      if (activeItem) {
-        monthPickerList.scrollTop =
-          activeItem.offsetTop - monthPickerList.clientHeight / 2;
-      }
+      monthPickerList.scrollTop = 0;
     }
     document.getElementById('closeMonthPickerBtn').addEventListener('click', () => {
       monthPickerModal.classList.remove('open');
@@ -2980,11 +2991,13 @@
     monthPickerModal.addEventListener('click', (e) => {
       if (e.target === monthPickerModal) monthPickerModal.classList.remove('open');
     });
-    // Tapping the year-month title (both views) opens the month list
+    // Tapping the year-month title (both views) opens that month's event list
     flipStage.addEventListener('click', (e) => {
-      if (e.target.closest('.month-title-bar, .sched-month-separator')) {
-        openMonthPicker();
-      }
+      const titleEl = e.target.closest('.month-title-bar, .sched-month-separator');
+      if (!titleEl) return;
+      const holder = titleEl.closest('.month-section, .sched-month-block');
+      if (!holder) return;
+      openMonthEvents(Number(holder.dataset.year), Number(holder.dataset.month));
     });
 
     function goToday(instant) {
