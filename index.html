@@ -247,6 +247,9 @@
     }
 
     .day-cell {
+      -webkit-touch-callout: none;
+      -webkit-user-select: none;
+      user-select: none;
       position: relative;
       display: flex;
       flex-direction: column;
@@ -3127,6 +3130,39 @@
         e.preventDefault();
       }
     }, true);
+
+    // Normal view: long-pressing a date opens the new-event editor for that day.
+    let longPressTimer = null;
+    let longPressStart = null;
+    function cancelLongPress() {
+      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+      longPressStart = null;
+    }
+    flipStage.addEventListener('touchstart', (e) => {
+      if (state.viewMode === 'schedule') return;
+      const cell = e.target.closest('.day-cell:not(.other-month)');
+      if (!cell || e.touches.length !== 1) { cancelLongPress(); return; }
+      longPressStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      const dateKey = cell.dataset.date;
+      longPressTimer = setTimeout(() => {
+        longPressTimer = null;
+        suppressClickUntil = Date.now() + 700;
+        if (pendingAgendaToggle) { clearTimeout(pendingAgendaToggle); pendingAgendaToggle = null; }
+        if (navigator.vibrate) navigator.vibrate(10);
+        const parts = dateKey.split('-').map(Number);
+        openNewEventEditor(parts[0], parts[1] - 1, parts[2]);
+      }, 500);
+    }, { passive: true });
+    flipStage.addEventListener('touchmove', (e) => {
+      if (!longPressStart || e.touches.length !== 1) return;
+      if (Math.abs(e.touches[0].clientX - longPressStart.x) > 10 ||
+          Math.abs(e.touches[0].clientY - longPressStart.y) > 10) cancelLongPress();
+    }, { passive: true });
+    flipStage.addEventListener('touchend', cancelLongPress, { passive: true });
+    flipStage.addEventListener('touchcancel', cancelLongPress, { passive: true });
+    flipStage.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('.day-cell')) e.preventDefault();
+    });
 
     // Normal view: tapping a date shows that day's events below the month.
     // Delayed briefly so a double tap (return to today) does not toggle twice.
