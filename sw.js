@@ -1,4 +1,4 @@
-const CACHE_NAME = 'simple-calendar-pwa-20261206-v2';
+const CACHE_NAME = 'simple-calendar-pwa-20261206-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -27,7 +27,6 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Google認証・カレンダーAPIなどの外部通信はキャッシュせずそのまま通す
   if (url.origin !== self.location.origin) {
     return;
   }
