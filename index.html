@@ -1996,7 +1996,7 @@
     async function ensureWriteConsent() {
       // First edit after the scope upgrade needs one consent popup.
       if (localStorage.getItem(STORAGE_KEYS.scopeVersion) !== 'events-v1') {
-        await requestToken('consent');
+        await requestToken('consent', undefined, FULL_SCOPE);
         localStorage.setItem(STORAGE_KEYS.scopeVersion, 'events-v1');
         return true;
       }
@@ -3137,19 +3137,29 @@
     }
 
     // --- トークン管理と自動更新 ---
-    let tokenClient = null;
-    let tokenClientForId = '';
+    // Silent refresh uses the read-only scope until the user has consented
+    // to the write scope once; requesting an unconsented scope silently
+    // fails and would break auto-refresh entirely.
+    const READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+    const FULL_SCOPE = READONLY_SCOPE + ' https://www.googleapis.com/auth/calendar.events';
+    const tokenClients = {};
     let tokenWaiters = [];
     let pendingAuthGeneration = -1;
 
-    function getTokenClient() {
+    function currentScope() {
+      return localStorage.getItem(STORAGE_KEYS.scopeVersion) === 'events-v1'
+        ? FULL_SCOPE : READONLY_SCOPE;
+    }
+
+    function getTokenClient(scope) {
       if (!window.google || !google.accounts || !google.accounts.oauth2) return null;
-      if (!tokenClient || tokenClientForId !== state.clientId) {
-        tokenClientForId = state.clientId;
+      const useScope = scope || currentScope();
+      const cacheKey = state.clientId + '|' + useScope;
+      if (!tokenClients[cacheKey]) {
         const clientIdAtInit = state.clientId;
-        tokenClient = google.accounts.oauth2.initTokenClient({
+        tokenClients[cacheKey] = google.accounts.oauth2.initTokenClient({
           client_id: state.clientId,
-          scope: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/calendar.events',
+          scope: useScope,
           callback: (resp) => {
             // Ignore late callbacks after logout or a client ID change.
             if (pendingAuthGeneration !== authGeneration || clientIdAtInit !== state.clientId) return;
@@ -3176,7 +3186,7 @@
           }
         });
       }
-      return tokenClient;
+      return tokenClients[cacheKey];
     }
 
     function invalidatePendingToken(reason) {
@@ -3187,9 +3197,9 @@
       waiters.forEach((w) => w.reject(new Error(reason)));
     }
 
-    function requestToken(prompt, timeoutMs) {
+    function requestToken(prompt, timeoutMs, scope) {
       return new Promise((resolve, reject) => {
-        const tc = getTokenClient();
+        const tc = getTokenClient(scope);
         if (!tc) {
           reject(new Error('Google認証ライブラリの読み込み中です。数秒後に再度お試しください。'));
           return;
@@ -3359,9 +3369,9 @@
 
       try {
         try {
-          await requestToken(state.connected ? '' : 'consent');
+          await requestToken(state.connected ? '' : 'consent', undefined, FULL_SCOPE);
         } catch (e) {
-          await requestToken('consent');
+          await requestToken('consent', undefined, FULL_SCOPE);
         }
         googleStatusText.textContent = 'Googleカレンダーと連携しました。';
         localStorage.setItem(STORAGE_KEYS.scopeVersion, 'events-v1');
