@@ -1,4 +1,4 @@
-const CACHE_NAME = 'simple-calendar-ipad-pwa-20261207-v13';
+const CACHE_NAME = 'simple-calendar-ipad-pwa-20261207-v14';
 const ASSETS = [
   './',
   './index.html',
