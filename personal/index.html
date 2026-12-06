@@ -1,0 +1,3809 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="カレンダー 個人">
+  <meta name="theme-color" content="#121212" id="themeColorMeta">
+  <title>シンプルカレンダー 個人</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg: #121212;
+      --surface: #1e1e20;
+      --surface-elevated: #2a2a2e;
+      --text: #f2f2f2;
+      --text-muted: #666666;
+      --text-sub: #a0a0a8;
+      --sun: #f43f8e;
+      --sat: #2962ff;
+      --today-bg: rgba(255, 255, 255, 0.14);
+      --today-border: rgba(255, 255, 255, 0.55);
+      --dock-bg: rgba(46, 46, 50, 0.88);
+      --dock-border: rgba(255, 255, 255, 0.14);
+      --accent: #3b82f6;
+      --border: rgba(255, 255, 255, 0.1);
+      --row-line: rgba(255, 255, 255, 0.12);
+      --grid-line: rgba(255, 255, 255, 0.14);
+      --watermark: rgba(255, 255, 255, 0.07);
+      --danger: #ef4444;
+      --holiday-agenda: #f43f8e;
+      --holiday-pill-bg: #be185d;
+
+      /* Font sizes (normal view min 15px, schedule view min 12px) */
+      --normal-date-size: 26px;
+      --normal-event-size: 17px;
+      --sched-date-size: 15px;
+      --sched-event-size: 15px;
+    }
+
+    body.light {
+      --bg: #f6f6f8;
+      --surface: #ffffff;
+      --surface-elevated: #ececef;
+      --text: #18181b;
+      --text-muted: #b4b4bc;
+      --text-sub: #666670;
+      --sun: #d92626;
+      --sat: #1d4ed8;
+      --today-bg: rgba(24, 24, 27, 0.08);
+      --today-border: rgba(24, 24, 27, 0.45);
+      --dock-bg: rgba(255, 255, 255, 0.9);
+      --dock-border: rgba(0, 0, 0, 0.1);
+      --accent: #2563eb;
+      --border: rgba(0, 0, 0, 0.1);
+      --row-line: rgba(0, 0, 0, 0.1);
+      --grid-line: rgba(0, 0, 0, 0.12);
+      --watermark: rgba(0, 0, 0, 0.06);
+      --holiday-agenda: #d92626;
+      --holiday-pill-bg: #9f1239;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      -webkit-text-size-adjust: 100%;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      font-size: 15px;
+      overflow: hidden;
+      overscroll-behavior: none;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .app {
+      touch-action: manipulation;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      width: 100%;
+      max-width: 500px;
+      margin: 0 auto;
+      padding-top: calc(env(safe-area-inset-top, 20px) + 14px);
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.3 + 62px);
+      padding-left: 14px;
+      padding-right: 14px;
+      overflow-x: hidden;
+    }
+
+    .app.schedule-mode {
+      padding-left: 2px;
+      padding-right: 2px;
+      padding-top: calc(env(safe-area-inset-top, 20px) + 14px);
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.3 + 56px);
+    }
+
+    /* Fixed 1-line Today Header (Left: Year/Wareki, Right: Month/Day/Weekday) */
+    .top-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+      padding: 2px 4px 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 6px;
+    }
+
+    .header-line1,
+    .header-line2 {
+      font-size: clamp(15px, 4.4vw, 20px);
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+
+    .header-line2 .sun {
+      color: var(--sun);
+      font-weight: 600;
+    }
+
+    .header-line2 .sat {
+      color: var(--sat);
+      font-weight: 600;
+    }
+
+    /* Horizontal Flip Stage */
+    .flip-stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .flip-inner {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+      will-change: transform, opacity;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+
+    .flip-inner.dragging,
+    .flip-inner.no-transition {
+      transition: none;
+    }
+
+    .flip-inner.flip-out-left {
+      transform: translate3d(-64px, 0, 0);
+      opacity: 0.12;
+    }
+
+    .flip-inner.flip-out-right {
+      transform: translate3d(64px, 0, 0);
+      opacity: 0.12;
+    }
+
+    .flip-inner.flip-in-from-left {
+      transform: translate3d(-64px, 0, 0);
+      opacity: 0.12;
+    }
+
+    .flip-inner.flip-in-from-right {
+      transform: translate3d(64px, 0, 0);
+      opacity: 0.12;
+    }
+
+    .calendar-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    /* Seamless Vertical Scroll Container (Normal View) */
+    .vertical-months-scroll {
+      touch-action: pan-y;
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      overflow-anchor: none;
+      padding-bottom: 32px;
+    }
+
+    .month-section {
+      padding: 10px 0 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .month-title-bar {
+      text-align: center;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      margin: 2px 0 8px;
+      color: var(--text);
+    }
+
+    .weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      text-align: center;
+      font-size: 16px;
+      font-weight: 500;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--row-line);
+    }
+
+    .weekdays .sun { color: var(--sun); }
+    .weekdays .sat { color: var(--sat); }
+
+    .days-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      row-gap: 0;
+      text-align: center;
+    }
+
+    .day-cell {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: calc(var(--normal-date-size) + 18px);
+      font-size: var(--normal-date-size);
+      font-weight: 400;
+      line-height: 1;
+      border-bottom: 1px solid var(--row-line);
+      min-width: 0;
+    }
+
+    .day-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 36px;
+      height: calc(var(--normal-date-size) + 8px);
+      padding: 0 4px;
+      border-radius: 10px;
+    }
+
+    .day-cell.other-month {
+      color: var(--text-muted);
+      font-size: max(15px, calc(var(--normal-date-size) * 0.72));
+    }
+
+    .day-cell.sun:not(.other-month) {
+      color: var(--sun);
+    }
+
+    .day-cell.holiday:not(.other-month) {
+      color: var(--holiday-agenda);
+    }
+
+    .day-cell.sat:not(.other-month):not(.holiday) {
+      color: var(--sat);
+    }
+
+    .day-cell.today .day-num {
+      background: var(--today-bg);
+      box-shadow: inset 0 0 0 1.5px var(--today-border);
+      font-weight: 600;
+    }
+
+    /* Per-month Agenda list inside Normal vertical scroll (1 row per event).
+       Hidden by default; tapping a date in the month toggles it. */
+    .month-agenda {
+      display: none;
+      margin-top: 10px;
+      padding: 2px 6px 0;
+    }
+
+    .month-section.agenda-open .month-agenda {
+      display: block;
+    }
+
+    .agenda-empty {
+      font-size: var(--normal-event-size);
+      color: var(--text-muted);
+      padding: 2px 0 4px;
+    }
+
+    .day-cell:not(.other-month) {
+      cursor: pointer;
+    }
+
+    .month-section.agenda-open .day-cell.tapped .day-num {
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .agenda-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .agenda-item {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      font-size: var(--normal-event-size);
+      line-height: 1.35;
+    }
+
+    .agenda-item.is-holiday {
+      color: var(--holiday-agenda);
+    }
+
+    .agenda-date {
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .agenda-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      transform: translateY(-1px);
+    }
+
+    .agenda-title {
+      word-break: break-word;
+    }
+
+    /* Seamless Continuous Vertical Schedule Mode (No Horizontal Scroll) */
+    .schedule-block {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .schedule-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      text-align: center;
+      font-size: 15px;
+      font-weight: 500;
+      padding: 4px 0;
+      border-bottom: 1px solid var(--grid-line);
+      flex-shrink: 0;
+      width: 100%;
+    }
+
+    .schedule-weekdays .sun { color: var(--sun); }
+    .schedule-weekdays .sat { color: var(--sat); }
+
+    .schedule-stage {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    .schedule-watermark {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 112px;
+      font-weight: 700;
+      color: var(--watermark);
+      pointer-events: none;
+      z-index: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .schedule-grid-wrap {
+      touch-action: pan-y;
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      width: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      overflow-anchor: none;
+    }
+
+    .schedule-grid {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      padding-bottom: 32px;
+    }
+
+    .sched-month-block {
+      width: 100%;
+    }
+
+    .sched-month-separator {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 8px 12px;
+      background: var(--surface-elevated);
+      border-top: 2px solid var(--accent);
+      border-bottom: 1px solid var(--grid-line);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--text);
+    }
+
+    .sched-month-weeks {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+    }
+
+    .sched-week-row {
+      position: relative;
+      width: 100%;
+      /* Fixed minimum: date row + exactly one event lane of space */
+      min-height: calc(var(--sched-date-size) + var(--sched-event-size) * 1.15 + 7px);
+      border-bottom: 1px solid var(--grid-line);
+      overflow: hidden;
+    }
+
+    .sched-week-bg {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      z-index: 0;
+    }
+
+    .sched-bg-col {
+      border-right: 1px solid var(--grid-line);
+      min-width: 0;
+      cursor: pointer;
+    }
+
+    .sched-bg-col:last-child {
+      border-right: none;
+    }
+
+    .sched-bg-col.is-empty {
+      background: rgba(128, 128, 128, 0.05);
+      cursor: default;
+    }
+
+    .sched-bg-col.today {
+      background: rgba(59, 130, 246, 0.1);
+      box-shadow: inset 0 0 0 1.5px rgba(59, 130, 246, 0.75);
+    }
+
+    .sched-week-content {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 1px 0 2px;
+      width: 100%;
+      pointer-events: none;
+    }
+
+    .sched-week-dates {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      width: 100%;
+      margin-bottom: 1px;
+    }
+
+    .sched-day-head {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      min-width: 0;
+      overflow: hidden;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .sched-day-head.is-empty {
+      pointer-events: none;
+      cursor: default;
+    }
+
+    .sched-day-num {
+      font-size: var(--sched-date-size);
+      font-weight: 600;
+      line-height: calc(var(--sched-date-size) + 2px);
+      min-width: calc(var(--sched-date-size) + 6px);
+      max-width: 100%;
+      height: calc(var(--sched-date-size) + 2px);
+      padding: 0 2px;
+      text-align: center;
+      border-radius: 999px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .sched-day-head.sun .sched-day-num {
+      color: var(--sun);
+    }
+
+    .sched-day-head.holiday .sched-day-num {
+      color: var(--holiday-agenda);
+    }
+
+    .sched-day-head.sat:not(.holiday) .sched-day-num {
+      color: var(--sat);
+    }
+
+    .sched-day-head.today .sched-day-num {
+      background: #e62e2e;
+      color: #ffffff !important;
+      font-weight: 700;
+    }
+
+    .sched-week-events {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      row-gap: 1px;
+      column-gap: 0;
+      width: 100%;
+    }
+
+    .sched-pill {
+      font-size: var(--sched-event-size);
+      line-height: 1.15;
+      padding: 0 3px;
+      margin: 0 1.5px;
+      border-radius: 3px;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: clip;
+      font-weight: 500;
+      min-width: 0;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .sched-pill.span-cont-left {
+      margin-left: 0;
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+    }
+
+    .sched-pill.span-cont-right {
+      margin-right: 0;
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+
+    .sched-pill.is-holiday {
+      background: var(--holiday-pill-bg);
+    }
+
+    /* Timed events: no background fill, colored title + underline.
+       All-day events keep the filled background. */
+    .sched-pill.is-timed {
+      background: transparent;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      text-decoration-thickness: 1.5px;
+    }
+
+    .sync-status {
+      text-align: center;
+      font-size: 15px;
+      color: var(--text-sub);
+      padding: 4px 0 2px;
+      flex-shrink: 0;
+    }
+
+    .sync-status:empty {
+      display: none;
+    }
+
+    /* Bottom Pill Dock */
+    .dock-wrap {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: calc(env(safe-area-inset-bottom, 0px) * 0.3 + 6px);
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .dock {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: var(--dock-bg);
+      border: 1px solid var(--dock-border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .dock-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 16px;
+      font-weight: 500;
+      padding: 8px 18px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, color 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .dock-btn:active {
+      opacity: 0.7;
+    }
+
+    .dock-btn.active {
+      background: rgba(59, 130, 246, 0.22);
+      color: var(--accent);
+    }
+
+    .dock-btn.icon-btn {
+      padding: 8px 12px;
+    }
+
+    .dock-btn svg {
+      width: 21px;
+      height: 21px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+    }
+
+    /* Modals (All text >= 15px) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.6);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 500px;
+      max-height: 86dvh;
+      background: var(--surface);
+      color: var(--text);
+      border-top-left-radius: 20px;
+      border-top-right-radius: 20px;
+      padding: 18px 18px calc(env(safe-area-inset-bottom, 16px) + 20px);
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.4);
+      font-size: 15px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .modal-title {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .close-btn {
+      border: none;
+      background: var(--surface-elevated);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .setting-group {
+      background: var(--surface-elevated);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .setting-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .setting-label {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-sub);
+      display: block;
+    }
+
+    .default-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-sub);
+      font-size: 15px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .default-btn:active {
+      opacity: 0.7;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .seg-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 10px;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .seg-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .text-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 16px;
+      user-select: text;
+      -webkit-user-select: text;
+      margin-bottom: 10px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .action-btn {
+      flex: 1;
+      min-width: 120px;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .action-btn.danger {
+      background: transparent;
+      color: var(--danger);
+      border: 1px solid var(--danger);
+    }
+
+    .status-note {
+      font-size: 15px;
+      color: var(--text-sub);
+      margin-top: 8px;
+      line-height: 1.4;
+    }
+
+    /* Calendar Dual-Column Selection Table */
+    .cal-table-header {
+      display: grid;
+      grid-template-columns: 1fr 56px 56px;
+      align-items: center;
+      font-size: 15px;
+      color: var(--text-sub);
+      padding: 4px 10px;
+      margin-top: 10px;
+      font-weight: 600;
+    }
+
+    .cal-table-header span:not(:first-child) {
+      text-align: center;
+    }
+
+    .calendar-list {
+      margin-top: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .cal-check-row {
+      display: grid;
+      grid-template-columns: 1fr 56px 56px;
+      align-items: center;
+      padding: 8px 10px;
+      background: var(--surface);
+      border-radius: 10px;
+      font-size: 15px;
+    }
+
+    .cal-name-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .cal-name-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .cal-check-cell {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 44px;
+    }
+
+    .cal-check-cell input {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent);
+    }
+
+    .cal-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Font Size Sliders */
+    .slider-block {
+      background: var(--surface);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+
+    .slider-block:last-child {
+      margin-bottom: 0;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 15px;
+      margin-bottom: 6px;
+    }
+
+    .slider-val {
+      font-variant-numeric: tabular-nums;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .slider-input {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+
+    .help-details {
+      margin-top: 10px;
+      font-size: 15px;
+      color: var(--text-sub);
+      line-height: 1.55;
+    }
+
+    .help-details summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .help-details ol {
+      padding-left: 20px;
+      margin: 8px 0 0;
+    }
+
+    /* Day Detail List */
+    .day-detail-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .day-detail-item {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-elevated);
+      font-size: 15px;
+    }
+
+    .day-detail-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .day-detail-title {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .day-detail-new-btn {
+      width: 100%;
+      margin-top: 12px;
+    }
+
+    .day-detail-bar {
+      width: 4px;
+      height: 20px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .day-detail-empty {
+      color: var(--text-sub);
+      font-size: 15px;
+      text-align: center;
+      padding: 16px 0;
+    }
+
+    .day-detail-time {
+      margin-left: 14px;
+      color: var(--text-sub);
+      font-size: 15px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .edit-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--accent);
+      font-size: 15px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .agenda-item.clickable {
+      cursor: pointer;
+    }
+
+    /* Event editor */
+    .editor-label {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-sub);
+      display: block;
+      margin: 12px 0 6px;
+    }
+
+    .editor-row {
+      display: grid;
+      grid-template-columns: 1fr 118px;
+      gap: 8px;
+    }
+
+    .editor-row .text-input {
+      margin-bottom: 0;
+    }
+
+    select.text-input {
+      width: 100%;
+      font-size: 16px;
+    }
+
+    .allday-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      min-height: 44px;
+      cursor: pointer;
+    }
+
+    .allday-row input {
+      width: 22px;
+      height: 22px;
+      accent-color: var(--accent);
+    }
+
+    .editor-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .flip-inner {
+        transition: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="top-header">
+      <div class="header-line1" id="headerLine1"></div>
+      <div class="header-line2" id="headerLine2"></div>
+    </div>
+
+    <div class="flip-stage" id="flipStage">
+      <div class="flip-inner" id="flipInner">
+        <div class="calendar-container" id="calendarContainer"></div>
+        <div class="sync-status" id="syncStatus"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Pill Dock -->
+  <div class="dock-wrap">
+    <div class="dock">
+      <button class="dock-btn" id="todayBtn" type="button">今日</button>
+      <button class="dock-btn" id="scheduleBtn" type="button">予定</button>
+      <button class="dock-btn icon-btn" id="settingsBtn" type="button" aria-label="設定">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3.2"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Day Detail Modal -->
+  <div class="modal-backdrop" id="dayDetailModal">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="予定詳細">
+      <div class="modal-header">
+        <h2 class="modal-title" id="dayDetailTitle"></h2>
+        <button class="close-btn" id="closeDayDetailBtn" type="button">閉じる</button>
+      </div>
+      <ul class="day-detail-list" id="dayDetailList"></ul>
+      <button class="action-btn day-detail-new-btn" id="dayDetailNewBtn" type="button">＋ この日に新規作成</button>
+    </div>
+  </div>
+
+  <!-- Event Editor Modal -->
+  <div class="modal-backdrop" id="eventEditorModal">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="予定の編集">
+      <div class="modal-header">
+        <h2 class="modal-title" id="editorModalTitle">予定の編集</h2>
+        <button class="close-btn" id="closeEventEditorBtn" type="button">閉じる</button>
+      </div>
+      <div class="status-note" id="editorCalendarName"></div>
+      <div id="editorCalendarSelectWrap" style="display:none;">
+        <label class="editor-label" for="editorCalendarSelect">カレンダー</label>
+        <select class="text-input" id="editorCalendarSelect"></select>
+      </div>
+      <div class="status-note" id="editorRecurringNote" style="display:none;">繰り返し予定です。変更・削除はこの回だけに適用されます。</div>
+
+      <label class="editor-label" for="editorTitleInput">タイトル</label>
+      <input class="text-input" id="editorTitleInput" type="text" autocomplete="off">
+
+      <label class="allday-row">
+        <input type="checkbox" id="editorAllDayInput">
+        <span>終日</span>
+      </label>
+
+      <label class="editor-label">開始</label>
+      <div class="editor-row">
+        <input class="text-input" id="editorStartDateInput" type="date">
+        <input class="text-input" id="editorStartTimeInput" type="time">
+      </div>
+
+      <label class="editor-label">終了</label>
+      <div class="editor-row">
+        <input class="text-input" id="editorEndDateInput" type="date">
+        <input class="text-input" id="editorEndTimeInput" type="time">
+      </div>
+
+      <div class="status-note" id="editorStatusText"></div>
+
+      <div class="editor-actions">
+        <button class="action-btn danger" id="editorDeleteBtn" type="button">削除</button>
+        <button class="action-btn" id="editorSaveBtn" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="設定">
+      <div class="modal-header">
+        <h2 class="modal-title">設定</h2>
+        <button class="close-btn" id="closeSettingsBtn" type="button">閉じる</button>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-head-row">
+          <span class="setting-label">外観モード</span>
+          <button class="default-btn" id="resetThemeBtn" type="button">デフォルト</button>
+        </div>
+        <div class="segmented">
+          <button class="seg-btn" id="themeDarkBtn" type="button">ダーク</button>
+          <button class="seg-btn" id="themeLightBtn" type="button">ライト</button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-head-row">
+          <span class="setting-label">フォントサイズ（通常画面）</span>
+          <button class="default-btn" id="resetNormalFontBtn" type="button">デフォルト</button>
+        </div>
+        <div class="slider-block">
+          <div class="slider-head">
+            <span>日付</span>
+            <span class="slider-val" id="normalDateSizeVal">26px</span>
+          </div>
+          <input type="range" class="slider-input" id="normalDateSizeInput" min="15" max="34" step="1">
+        </div>
+        <div class="slider-block">
+          <div class="slider-head">
+            <span>予定・祝日</span>
+            <span class="slider-val" id="normalEventSizeVal">17px</span>
+          </div>
+          <input type="range" class="slider-input" id="normalEventSizeInput" min="15" max="24" step="1">
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-head-row">
+          <span class="setting-label">フォントサイズ（予定画面）</span>
+          <button class="default-btn" id="resetSchedFontBtn" type="button">デフォルト</button>
+        </div>
+        <div class="slider-block">
+          <div class="slider-head">
+            <span>日付</span>
+            <span class="slider-val" id="schedDateSizeVal">15px</span>
+          </div>
+          <input type="range" class="slider-input" id="schedDateSizeInput" min="12" max="22" step="1">
+        </div>
+        <div class="slider-block">
+          <div class="slider-head">
+            <span>予定</span>
+            <span class="slider-val" id="schedEventSizeVal">15px</span>
+          </div>
+          <input type="range" class="slider-input" id="schedEventSizeInput" min="12" max="22" step="1">
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-head-row">
+          <span class="setting-label">Googleカレンダー連携</span>
+          <button class="default-btn" id="resetCalendarsBtn" type="button">デフォルト</button>
+        </div>
+        <input
+          type="text"
+          id="gasUrlInput"
+          class="text-input"
+          placeholder="GAS中継URL（https://script.google.com/macros/s/.../exec）"
+          autocomplete="off"
+        >
+        <input
+          type="text"
+          id="gasKeyInput"
+          class="text-input"
+          placeholder="GAS中継の合言葉（キー）"
+          autocomplete="off"
+        >
+        <div class="btn-row">
+          <button class="action-btn" id="gasConnectBtn" type="button">GAS中継で接続</button>
+        </div>
+        <div id="gasStatusText" class="status-note"></div>
+        <div id="directConnectWrap">
+        <input
+          type="text"
+          id="clientIdInput"
+          class="text-input"
+          placeholder="Google OAuth クライアントID（xxxx.apps.googleusercontent.com）"
+          autocomplete="off"
+        >
+        <div class="btn-row">
+          <button class="action-btn" id="googleConnectBtn" type="button">Google連携 / 更新</button>
+          <button class="action-btn danger" id="googleLogoutBtn" type="button" style="display:none;">連携解除</button>
+        </div>
+        <div id="googleStatusText" class="status-note"></div>
+        </div>
+        <div id="calendarChoicesWrap"></div>
+        <details class="help-details" id="directHelpDetails">
+          <summary>クライアントIDの取得方法</summary>
+          <ol>
+            <li>Google Cloud Consoleでプロジェクトを作成し「Google Calendar API」を有効化します。</li>
+            <li>「認証情報」→「OAuthクライアントIDを作成」→「ウェブアプリケーション」を選びます。</li>
+            <li>「承認済みのJavaScript生成元」にGitHub PagesのURL（例：https://ユーザー名.github.io）を登録します。</li>
+            <li>発行されたクライアントIDを上の欄に貼り付けて「Google連携 / 更新」を押します。</li>
+            <li>連携後は、アプリを開いている間5分ごとに予定を自動更新します。アプリを開き直したときも自動で連携し直します。</li>
+          </ol>
+        </details>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    localStorage.removeItem('cal_personal_sample_events'); // removed test feature
+
+    const STORAGE_KEYS = {
+      theme: 'cal_personal_theme',
+      viewMode: 'cal_personal_view_mode',
+      clientId: 'cal_personal_google_client_id',
+      connected: 'cal_personal_google_connected',
+      selectedCalendars: 'cal_personal_selected_calendars',
+      normalCalendars: 'cal_personal_normal_calendars',
+      normalCalendarsInitialized: 'cal_personal_normal_calendars_initialized',
+      scheduleCalendars: 'cal_personal_schedule_calendars',
+      calendarsMeta: 'cal_personal_calendars_meta',
+      fontSizes: 'cal_personal_font_sizes',
+      scopeVersion: 'cal_personal_scope_version',
+      eventsCache: 'cal_personal_events_cache',
+      lastUpdated: 'cal_personal_last_updated',
+      accessToken: 'cal_personal_access_token',
+      tokenExpiresAt: 'cal_personal_token_expires_at',
+      gasUrl: 'cal_personal_gas_url',
+      gasKey: 'cal_personal_gas_key'
+    };
+
+    const DEFAULT_FONTS = {
+      normalDate: 26,
+      normalEvent: 17,
+      schedDate: 15,
+      schedEvent: 15
+    };
+
+    function safeParseJSON(raw, fallback) {
+      if (!raw) return fallback;
+      try {
+        const v = JSON.parse(raw);
+        return v === null || v === undefined ? fallback : v;
+      } catch (e) {
+        return fallback;
+      }
+    }
+    function safeParseStringArray(raw) {
+      const v = safeParseJSON(raw, []);
+      return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+    }
+    function clampFont(value, fallback, min, max) {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0) return fallback;
+      return Math.min(max, Math.max(min, Math.round(n)));
+    }
+
+    const legacySelected = safeParseStringArray(localStorage.getItem(STORAGE_KEYS.selectedCalendars));
+    const savedNormalCals = localStorage.getItem(STORAGE_KEYS.normalCalendars);
+    const savedScheduleCals = localStorage.getItem(STORAGE_KEYS.scheduleCalendars);
+    const savedFontsRaw = safeParseJSON(localStorage.getItem(STORAGE_KEYS.fontSizes), {});
+    const savedFonts = (savedFontsRaw && typeof savedFontsRaw === 'object' && !Array.isArray(savedFontsRaw)) ? savedFontsRaw : {};
+    const savedViewMode = localStorage.getItem(STORAGE_KEYS.viewMode);
+
+    const mergedFonts = {
+      normalDate: clampFont(savedFonts.normalDate, DEFAULT_FONTS.normalDate, 15, 34),
+      normalEvent: clampFont(savedFonts.normalEvent, DEFAULT_FONTS.normalEvent, 15, 24),
+      schedDate: clampFont(savedFonts.schedDate, DEFAULT_FONTS.schedDate, 12, 22),
+      schedEvent: clampFont(savedFonts.schedEvent, DEFAULT_FONTS.schedEvent, 12, 22)
+    };
+
+    const nowInit = new Date();
+    // Start light on iPhone (-3 to +6 months); scrolling extends, trimming keeps DOM bounded.
+    const MAX_MONTH_BLOCKS = 19;
+    const initialOffsets = [];
+    for (let o = -3; o <= 6; o++) initialOffsets.push(o);
+
+    const agendaOpenMonths = new Set();
+    const state = {
+      activeYear: nowInit.getFullYear(),
+      activeMonth: nowInit.getMonth(),
+      activeMonthOffset: 0,
+      monthOffsets: initialOffsets,
+      theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
+      viewMode: savedViewMode === 'schedule' ? 'schedule' : 'single',
+      clientId: localStorage.getItem(STORAGE_KEYS.clientId) || '',
+      gasUrl: localStorage.getItem(STORAGE_KEYS.gasUrl) || '',
+      gasKey: localStorage.getItem(STORAGE_KEYS.gasKey) || '',
+      normalCalendars: savedNormalCals !== null ? safeParseStringArray(savedNormalCals) : [],
+      scheduleCalendars: savedScheduleCals !== null ? safeParseStringArray(savedScheduleCals) : legacySelected,
+      scheduleCalendarsInitialized: savedScheduleCals !== null || legacySelected.length > 0,
+      normalCalendarsInitialized: localStorage.getItem(STORAGE_KEYS.normalCalendarsInitialized) === 'true',
+      calendars: (() => {
+        const v = safeParseJSON(localStorage.getItem(STORAGE_KEYS.calendarsMeta), []);
+        return Array.isArray(v) ? v.filter((c) => c && typeof c.id === 'string') : [];
+      })(),
+      fontSizes: mergedFonts,
+      connected: (() => {
+        const v = localStorage.getItem(STORAGE_KEYS.connected);
+        if (v !== null) return v === 'true';
+        return !!localStorage.getItem(STORAGE_KEYS.clientId) &&
+          (legacySelected.length > 0 || safeParseStringArray(savedScheduleCals).length > 0);
+      })(),
+      // Restore the previous access token while it is still valid:
+      // silent re-auth often fails in the iOS home-screen app because
+      // the Google session cookie is not shared with Safari.
+      accessToken: (() => {
+        const exp = Number(localStorage.getItem(STORAGE_KEYS.tokenExpiresAt) || 0);
+        return exp - Date.now() > 60 * 1000
+          ? (localStorage.getItem(STORAGE_KEYS.accessToken) || null) : null;
+      })(),
+      tokenExpiresAt: Number(localStorage.getItem(STORAGE_KEYS.tokenExpiresAt) || 0),
+      // Show the previous session's events immediately; the refresh
+      // replaces them when it completes (fetchedMonths stays empty so
+      // the cache never counts as fresh).
+      eventsByMonth: (() => {
+        const v = safeParseJSON(localStorage.getItem(STORAGE_KEYS.eventsCache), {});
+        if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+        const out = {};
+        Object.keys(v).forEach((k) => {
+          if (!/^\d{4}-\d{2}$/.test(k) || !Array.isArray(v[k])) return;
+          out[k] = v[k].filter((ev) => ev && typeof ev.calId === 'string' &&
+            typeof ev.title === 'string' && typeof ev.day === 'number');
+        });
+        return out;
+      })(),
+      fetchedMonths: new Set(),
+      fetchedAt: {}
+    };
+
+    function persistEventsCache() {
+      try {
+        const now = new Date();
+        const keep = {};
+        Object.keys(state.eventsByMonth).forEach((k) => {
+          const y = Number(k.slice(0, 4));
+          const m = Number(k.slice(5, 7)) - 1;
+          const diff = (y - now.getFullYear()) * 12 + (m - now.getMonth());
+          if (diff >= -2 && diff <= 7) keep[k] = state.eventsByMonth[k];
+        });
+        localStorage.setItem(STORAGE_KEYS.eventsCache, JSON.stringify(keep));
+      } catch (e) { /* quota exceeded: cache is best-effort */ }
+    }
+
+    const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+    const WEEKDAYS_FULL = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
+
+    const appEl = document.getElementById('app');
+    const headerLine1 = document.getElementById('headerLine1');
+    const headerLine2 = document.getElementById('headerLine2');
+    const flipStage = document.getElementById('flipStage');
+    const flipInner = document.getElementById('flipInner');
+    const calendarContainer = document.getElementById('calendarContainer');
+    const syncStatus = document.getElementById('syncStatus');
+    const todayBtn = document.getElementById('todayBtn');
+    const scheduleBtn = document.getElementById('scheduleBtn');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsModal = document.getElementById('settingsModal');
+    const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+    const dayDetailModal = document.getElementById('dayDetailModal');
+    const dayDetailTitle = document.getElementById('dayDetailTitle');
+    const dayDetailList = document.getElementById('dayDetailList');
+    const dayDetailNewBtn = document.getElementById('dayDetailNewBtn');
+    const closeDayDetailBtn = document.getElementById('closeDayDetailBtn');
+    const eventEditorModal = document.getElementById('eventEditorModal');
+    const closeEventEditorBtn = document.getElementById('closeEventEditorBtn');
+    const editorModalTitle = document.getElementById('editorModalTitle');
+    const editorCalendarName = document.getElementById('editorCalendarName');
+    const editorCalendarSelectWrap = document.getElementById('editorCalendarSelectWrap');
+    const editorCalendarSelect = document.getElementById('editorCalendarSelect');
+    const editorRecurringNote = document.getElementById('editorRecurringNote');
+    const editorTitleInput = document.getElementById('editorTitleInput');
+    const editorAllDayInput = document.getElementById('editorAllDayInput');
+    const editorStartDateInput = document.getElementById('editorStartDateInput');
+    const editorStartTimeInput = document.getElementById('editorStartTimeInput');
+    const editorEndDateInput = document.getElementById('editorEndDateInput');
+    const editorEndTimeInput = document.getElementById('editorEndTimeInput');
+    const editorStatusText = document.getElementById('editorStatusText');
+    const editorSaveBtn = document.getElementById('editorSaveBtn');
+    const editorDeleteBtn = document.getElementById('editorDeleteBtn');
+    const themeDarkBtn = document.getElementById('themeDarkBtn');
+    const themeLightBtn = document.getElementById('themeLightBtn');
+    const gasUrlInput = document.getElementById('gasUrlInput');
+    const gasKeyInput = document.getElementById('gasKeyInput');
+    const gasConnectBtn = document.getElementById('gasConnectBtn');
+    const gasStatusText = document.getElementById('gasStatusText');
+    const directConnectWrap = document.getElementById('directConnectWrap');
+    const directHelpDetails = document.getElementById('directHelpDetails');
+    const clientIdInput = document.getElementById('clientIdInput');
+    const googleConnectBtn = document.getElementById('googleConnectBtn');
+    const googleLogoutBtn = document.getElementById('googleLogoutBtn');
+    const googleStatusText = document.getElementById('googleStatusText');
+    const calendarChoicesWrap = document.getElementById('calendarChoicesWrap');
+    const themeColorMeta = document.getElementById('themeColorMeta');
+
+    const resetThemeBtn = document.getElementById('resetThemeBtn');
+    const resetNormalFontBtn = document.getElementById('resetNormalFontBtn');
+    const resetSchedFontBtn = document.getElementById('resetSchedFontBtn');
+    const resetCalendarsBtn = document.getElementById('resetCalendarsBtn');
+
+    const normalDateSizeInput = document.getElementById('normalDateSizeInput');
+    const normalDateSizeVal = document.getElementById('normalDateSizeVal');
+    const normalEventSizeInput = document.getElementById('normalEventSizeInput');
+    const normalEventSizeVal = document.getElementById('normalEventSizeVal');
+    const schedDateSizeInput = document.getElementById('schedDateSizeInput');
+    const schedDateSizeVal = document.getElementById('schedDateSizeVal');
+    const schedEventSizeInput = document.getElementById('schedEventSizeInput');
+    const schedEventSizeVal = document.getElementById('schedEventSizeVal');
+
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function getWarekiFull(year, month1) {
+      if (year > 2019 || (year === 2019 && month1 >= 5)) {
+        const r = year - 2018;
+        return r === 1 ? '令和元年' : `令和${r}年`;
+      }
+      if (year > 1989 || (year === 1989 && month1 >= 1)) {
+        const h = year - 1988;
+        return h === 1 ? '平成元年' : `平成${h}年`;
+      }
+      return `昭和${year - 1925}年`;
+    }
+
+    function renderTopHeader() {
+      const today = new Date();
+      const y = today.getFullYear();
+      const m1 = today.getMonth() + 1;
+      const d = today.getDate();
+      const wIdx = today.getDay();
+      const wareki = getWarekiFull(y, m1);
+
+      headerLine1.textContent = `${y}年（${wareki}）`;
+
+      const wName = WEEKDAYS_FULL[wIdx];
+      let wHtml = wName;
+      if (wIdx === 0) {
+        wHtml = `<span class="sun">${wName}</span>`;
+      } else if (wIdx === 6) {
+        wHtml = `<span class="sat">${wName}</span>`;
+      }
+      headerLine2.innerHTML = `${pad2(m1)}月${pad2(d)}日（${wHtml}）`;
+    }
+
+    function nthWeekdayOfMonth(year, month0, weekday, nth) {
+      const first = new Date(year, month0, 1).getDay();
+      const offset = (weekday - first + 7) % 7;
+      return 1 + offset + (nth - 1) * 7;
+    }
+
+    function getVernalEquinoxDay(year) {
+      return Math.floor(20.8431 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+    }
+
+    function getAutumnalEquinoxDay(year) {
+      return Math.floor(23.2488 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+    }
+
+    const holidaysCache = {};
+    function getJapaneseHolidays(year) {
+      if (holidaysCache[year]) return holidaysCache[year];
+      const map = {};
+      const add = (m, d, name) => {
+        map[`${year}-${pad2(m)}-${pad2(d)}`] = name;
+      };
+
+      add(1, 1, '元日');
+      add(1, nthWeekdayOfMonth(year, 0, 1, 2), '成人の日');
+      add(2, 11, '建国記念の日');
+      if (year >= 2020) add(2, 23, '天皇誕生日');
+      if (year <= 2018) add(12, 23, '天皇誕生日');
+      add(3, getVernalEquinoxDay(year), '春分の日');
+      add(4, 29, '昭和の日');
+      add(5, 3, '憲法記念日');
+      add(5, 4, 'みどりの日');
+      add(5, 5, 'こどもの日');
+      // Olympic-year shifts (2020/2021) and imperial-transition holidays (2019)
+      if (year === 2020) {
+        add(7, 23, '海の日');
+        add(7, 24, 'スポーツの日');
+        add(8, 10, '山の日');
+      } else if (year === 2021) {
+        add(7, 22, '海の日');
+        add(7, 23, 'スポーツの日');
+        add(8, 8, '山の日');
+      } else {
+        add(7, nthWeekdayOfMonth(year, 6, 1, 3), '海の日');
+        if (year >= 2016) add(8, 11, '山の日');
+        add(10, nthWeekdayOfMonth(year, 9, 1, 2), year >= 2020 ? 'スポーツの日' : '体育の日');
+      }
+      if (year === 2019) {
+        add(5, 1, '天皇の即位の日');
+        add(10, 22, '即位礼正殿の儀');
+      }
+      add(9, nthWeekdayOfMonth(year, 8, 1, 3), '敬老の日');
+      add(9, getAutumnalEquinoxDay(year), '秋分の日');
+      add(11, 3, '文化の日');
+      add(11, 23, '勤労感謝の日');
+
+      const keys = Object.keys(map).sort();
+      for (let i = 0; i < keys.length - 1; i++) {
+        const d1 = new Date(keys[i] + 'T00:00:00');
+        const d2 = new Date(keys[i + 1] + 'T00:00:00');
+        const diff = (d2 - d1) / 86400000;
+        if (diff === 2) {
+          const mid = new Date(d1.getTime() + 86400000);
+          const midKey = `${mid.getFullYear()}-${pad2(mid.getMonth() + 1)}-${pad2(mid.getDate())}`;
+          if (!map[midKey] && mid.getDay() !== 0) {
+            map[midKey] = '国民の休日';
+          }
+        }
+      }
+
+      const baseKeys = Object.keys(map).sort();
+      for (const k of baseKeys) {
+        const dt = new Date(k + 'T00:00:00');
+        if (dt.getDay() === 0) {
+          let next = new Date(dt.getTime() + 86400000);
+          while (true) {
+            const nk = `${next.getFullYear()}-${pad2(next.getMonth() + 1)}-${pad2(next.getDate())}`;
+            if (!map[nk]) {
+              map[nk] = '振替休日';
+              break;
+            }
+            next = new Date(next.getTime() + 86400000);
+          }
+        }
+      }
+
+      holidaysCache[year] = map;
+      return map;
+    }
+
+
+    function applyFontSizes() {
+      const root = document.documentElement.style;
+      root.setProperty('--normal-date-size', `${state.fontSizes.normalDate}px`);
+      root.setProperty('--normal-event-size', `${state.fontSizes.normalEvent}px`);
+      root.setProperty('--sched-date-size', `${state.fontSizes.schedDate}px`);
+      root.setProperty('--sched-event-size', `${state.fontSizes.schedEvent}px`);
+
+      normalDateSizeInput.value = state.fontSizes.normalDate;
+      normalDateSizeVal.textContent = `${state.fontSizes.normalDate}px`;
+      normalEventSizeInput.value = state.fontSizes.normalEvent;
+      normalEventSizeVal.textContent = `${state.fontSizes.normalEvent}px`;
+      schedDateSizeInput.value = state.fontSizes.schedDate;
+      schedDateSizeVal.textContent = `${state.fontSizes.schedDate}px`;
+      schedEventSizeInput.value = state.fontSizes.schedEvent;
+      schedEventSizeVal.textContent = `${state.fontSizes.schedEvent}px`;
+    }
+
+    function saveFontSizes() {
+      localStorage.setItem(STORAGE_KEYS.fontSizes, JSON.stringify(state.fontSizes));
+      applyFontSizes();
+    }
+
+    function applyTheme() {
+      const isLight = state.theme === 'light';
+      document.body.classList.toggle('light', isLight);
+      themeDarkBtn.classList.toggle('active', !isLight);
+      themeLightBtn.classList.toggle('active', isLight);
+      themeColorMeta.setAttribute('content', isLight ? '#f6f6f8' : '#121212');
+    }
+
+    function applyViewMode() {
+      const isSchedule = state.viewMode === 'schedule';
+      appEl.classList.toggle('schedule-mode', isSchedule);
+      scheduleBtn.classList.toggle('active', isSchedule);
+      scheduleBtn.textContent = isSchedule ? '通常' : '予定';
+    }
+
+    function getAllActiveCalendarIds() {
+      return Array.from(new Set([...state.normalCalendars, ...state.scheduleCalendars]));
+    }
+
+    function getEventsForMode(year, month0, mode) {
+      const monthKey = `${year}-${pad2(month0 + 1)}`;
+      const allowedIds = mode === 'schedule' ? state.scheduleCalendars : state.normalCalendars;
+      let list = [];
+      if (state.eventsByMonth[monthKey]) {
+        list = list.concat(state.eventsByMonth[monthKey].filter((ev) => allowedIds.includes(ev.calId)));
+      }
+      return list;
+    }
+
+    function getMonthByOffset(offset) {
+      const today = new Date();
+      const d = new Date(today.getFullYear(), today.getMonth() + offset, 1);
+      return { year: d.getFullYear(), month0: d.getMonth(), offset };
+    }
+
+    function formatMinutes(mins) {
+      return `${pad2(Math.floor(mins / 60))}:${pad2(mins % 60)}`;
+    }
+
+    function formatNormalEventDate(ev, viewYear, viewMonth0) {
+      if (!ev.isMultiDay) {
+        const time = typeof ev.startMinutes === 'number' && ev.startMinutes >= 0
+          ? ` ${formatMinutes(ev.startMinutes)}`
+          : '';
+        return `${pad2(ev.fullStartDay)}日${time}`;
+      }
+      const sameStartMonth = ev.fullStartYear === viewYear && ev.fullStartMonth === viewMonth0;
+      const sameEndMonth = ev.fullEndYear === viewYear && ev.fullEndMonth === viewMonth0;
+
+      if (sameStartMonth && sameEndMonth) {
+        return `${pad2(ev.fullStartDay)}日〜${pad2(ev.fullEndDay)}日`;
+      }
+      if (!sameStartMonth && sameEndMonth) {
+        return `${ev.fullStartMonth + 1}月${pad2(ev.fullStartDay)}日〜${pad2(ev.fullEndDay)}日`;
+      }
+      if (sameStartMonth && !sameEndMonth) {
+        return `${pad2(ev.fullStartDay)}日〜${ev.fullEndMonth + 1}月${pad2(ev.fullEndDay)}日`;
+      }
+      return `${ev.fullStartMonth + 1}月${pad2(ev.fullStartDay)}日〜${ev.fullEndMonth + 1}月${pad2(ev.fullEndDay)}日`;
+    }
+
+    function populateMonthAgenda(agendaWrap, year, month0) {
+      agendaWrap.innerHTML = '';
+      const holidays = getJapaneseHolidays(year);
+      const monthPrefix = `${year}-${pad2(month0 + 1)}-`;
+      const items = [];
+
+      Object.keys(holidays).forEach((k) => {
+        if (k.startsWith(monthPrefix)) {
+          const day = parseInt(k.slice(8, 10), 10);
+          items.push({
+            sortDay: day,
+            sortOrder: 0,
+            dateLabel: `${pad2(day)}日`,
+            title: holidays[k],
+            isHoliday: true
+          });
+        }
+      });
+
+      // Group multi-day events into 1 row per event
+      const rawEvents = getEventsForMode(year, month0, 'normal');
+      const seenKeys = new Set();
+      rawEvents.forEach((ev) => {
+        const key = ev.eventKey || `${ev.calId}::${ev.date}::${ev.title}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+
+        const sortDay = (ev.fullStartYear === year && ev.fullStartMonth === month0) ? ev.fullStartDay : 1;
+        items.push({
+          sortDay,
+          sortOrder: 1,
+          startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
+          dateLabel: formatNormalEventDate(ev, year, month0),
+          title: ev.title,
+          color: ev.color,
+          isHoliday: false,
+          evRef: ev
+        });
+      });
+
+      items.sort((a, b) => a.sortDay - b.sortDay || a.sortOrder - b.sortOrder || (a.startMinutes || -1) - (b.startMinutes || -1));
+
+      const ul = document.createElement('ul');
+      ul.className = 'agenda-list';
+
+      items.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'agenda-item' + (item.isHoliday ? ' is-holiday' : '');
+
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'agenda-date';
+        dateSpan.textContent = item.dateLabel;
+        li.appendChild(dateSpan);
+
+        if (!item.isHoliday) {
+          const dot = document.createElement('span');
+          dot.className = 'agenda-dot';
+          dot.style.background = item.color || '#3b82f6';
+          li.appendChild(dot);
+        }
+
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'agenda-title';
+        titleSpan.textContent = item.title;
+        li.appendChild(titleSpan);
+        if (item.evRef && item.evRef.eventId) {
+          li.classList.add('clickable');
+          li.addEventListener('click', () => openEventEditor(item.evRef));
+        }
+
+        ul.appendChild(li);
+      });
+
+      if (items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'agenda-empty';
+        empty.textContent = '予定はありません';
+        agendaWrap.appendChild(empty);
+        return;
+      }
+      agendaWrap.appendChild(ul);
+    }
+
+    function buildSingleMonthSection(year, month0, offset) {
+      const today = new Date();
+      const isCurrentMonth = year === today.getFullYear() && month0 === today.getMonth();
+      const holidays = getJapaneseHolidays(year);
+      const monthKey = `${year}-${pad2(month0 + 1)}`;
+
+      const section = document.createElement('section');
+      section.className = 'month-section' + (agendaOpenMonths.has(monthKey) ? ' agenda-open' : '');
+      section.dataset.offset = String(offset);
+      section.dataset.year = String(year);
+      section.dataset.month = String(month0);
+
+      const titleBar = document.createElement('div');
+      titleBar.className = 'month-title-bar';
+      titleBar.textContent = `${year}年${pad2(month0 + 1)}月`;
+      section.appendChild(titleBar);
+
+      const wdRow = document.createElement('div');
+      wdRow.className = 'weekdays';
+      WEEKDAYS.forEach((w, idx) => {
+        const div = document.createElement('div');
+        div.textContent = w;
+        if (idx === 0) div.className = 'sun';
+        if (idx === 6) div.className = 'sat';
+        wdRow.appendChild(div);
+      });
+      section.appendChild(wdRow);
+
+      const grid = document.createElement('div');
+      grid.className = 'days-grid';
+
+      const firstDay = new Date(year, month0, 1).getDay();
+      const daysInMonth = new Date(year, month0 + 1, 0).getDate();
+      const prevMonthDays = new Date(year, month0, 0).getDate();
+      const totalCells = Math.ceil((firstDay + daysInMonth) / 7) * 7;
+
+      for (let i = 0; i < totalCells; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'day-cell';
+        const col = i % 7;
+
+        const numSpan = document.createElement('span');
+        numSpan.className = 'day-num';
+
+        if (i < firstDay) {
+          numSpan.textContent = prevMonthDays - firstDay + 1 + i;
+          cell.classList.add('other-month');
+          cell.appendChild(numSpan);
+        } else if (i >= firstDay + daysInMonth) {
+          numSpan.textContent = i - (firstDay + daysInMonth) + 1;
+          cell.classList.add('other-month');
+          cell.appendChild(numSpan);
+        } else {
+          const day = i - firstDay + 1;
+          numSpan.textContent = day;
+          cell.dataset.date = `${monthKey}-${pad2(day)}`;
+          cell.appendChild(numSpan);
+
+          const dateKey = `${monthKey}-${pad2(day)}`;
+          if (col === 0) cell.classList.add('sun');
+          if (col === 6) cell.classList.add('sat');
+          if (holidays[dateKey]) cell.classList.add('holiday');
+          if (isCurrentMonth && day === today.getDate()) {
+            cell.classList.add('today');
+          }
+        }
+        grid.appendChild(cell);
+      }
+
+      section.appendChild(grid);
+
+      const agendaWrap = document.createElement('div');
+      agendaWrap.className = 'month-agenda';
+      populateMonthAgenda(agendaWrap, year, month0);
+      section.appendChild(agendaWrap);
+
+      return section;
+    }
+
+    function buildVerticalMonthsView() {
+      const scrollWrap = document.createElement('div');
+      scrollWrap.className = 'vertical-months-scroll';
+      scrollWrap.id = 'verticalMonthsScroll';
+
+      const sectionEls = [];
+      state.monthOffsets.forEach((off) => {
+        const { year, month0 } = getMonthByOffset(off);
+        const sec = buildSingleMonthSection(year, month0, off);
+        sectionEls.push(sec);
+        scrollWrap.appendChild(sec);
+      });
+
+      calendarContainer.innerHTML = '';
+      calendarContainer.appendChild(scrollWrap);
+
+      const targetEl = sectionEls.find((el) => Number(el.dataset.offset) === state.activeMonthOffset);
+      if (targetEl) {
+        scrollWrap.scrollTop = targetEl.offsetTop;
+      }
+
+      let extending = false;
+      let scrollTicking = false;
+      scrollWrap.addEventListener('scroll', () => {
+        if (scrollTicking) return;
+        scrollTicking = true;
+        requestAnimationFrame(() => {
+          scrollTicking = false;
+          const triggerY = scrollWrap.scrollTop + 90;
+          for (const sec of sectionEls) {
+            if (sec.offsetTop <= triggerY && sec.offsetTop + sec.offsetHeight > triggerY) {
+              const y = Number(sec.dataset.year);
+              const m = Number(sec.dataset.month);
+              if (y !== state.activeYear || m !== state.activeMonth) {
+                state.activeYear = y;
+                state.activeMonth = m;
+                state.activeMonthOffset = Number(sec.dataset.offset);
+                ensureMonthFetched(y, m);
+                updateEventsInDOM();
+              }
+              break;
+            }
+          }
+
+          if (extending) return;
+
+          // Prepend earlier months seamlessly without rebuilding container
+          if (scrollWrap.scrollTop < 400) {
+            extending = true;
+            const prevHeight = scrollWrap.scrollHeight;
+            const prevTop = scrollWrap.scrollTop;
+            const firstOff = state.monthOffsets[0];
+            const newOffsets = [firstOff - 3, firstOff - 2, firstOff - 1];
+            state.monthOffsets = [...newOffsets, ...state.monthOffsets];
+
+            const frag = document.createDocumentFragment();
+            const newEls = [];
+            newOffsets.forEach((off) => {
+              const { year, month0 } = getMonthByOffset(off);
+              const sec = buildSingleMonthSection(year, month0, off);
+              newEls.push(sec);
+              frag.appendChild(sec);
+              ensureMonthFetched(year, month0);
+            });
+            scrollWrap.insertBefore(frag, scrollWrap.firstChild);
+            sectionEls.unshift(...newEls);
+
+            const addedHeight = scrollWrap.scrollHeight - prevHeight;
+            scrollWrap.scrollTop = prevTop + addedHeight;
+            if (sectionEls.length > MAX_MONTH_BLOCKS) {
+              const removeCount = sectionEls.length - MAX_MONTH_BLOCKS;
+              sectionEls.splice(sectionEls.length - removeCount, removeCount)
+                .forEach((el) => el.remove());
+              state.monthOffsets.splice(state.monthOffsets.length - removeCount, removeCount);
+            }
+            extending = false;
+          }
+
+          // Append future months seamlessly without rebuilding container
+          if (scrollWrap.scrollHeight - scrollWrap.scrollTop - scrollWrap.clientHeight < 400) {
+            extending = true;
+            const lastOff = state.monthOffsets[state.monthOffsets.length - 1];
+            const newOffsets = [lastOff + 1, lastOff + 2, lastOff + 3];
+            state.monthOffsets = [...state.monthOffsets, ...newOffsets];
+
+            const frag = document.createDocumentFragment();
+            newOffsets.forEach((off) => {
+              const { year, month0 } = getMonthByOffset(off);
+              const sec = buildSingleMonthSection(year, month0, off);
+              sectionEls.push(sec);
+              frag.appendChild(sec);
+              ensureMonthFetched(year, month0);
+            });
+            scrollWrap.appendChild(frag);
+            if (sectionEls.length > MAX_MONTH_BLOCKS) {
+              const removeCount = sectionEls.length - MAX_MONTH_BLOCKS;
+              const removed = sectionEls.splice(0, removeCount);
+              const removedHeight = removed.reduce((sum, el) => sum + el.offsetHeight, 0);
+              removed.forEach((el) => el.remove());
+              state.monthOffsets.splice(0, removeCount);
+              scrollWrap.scrollTop = Math.max(0, scrollWrap.scrollTop - removedHeight);
+            }
+            extending = false;
+          }
+        });
+      }, { passive: true });
+    }
+
+    function openDayDetail(year, month0, day) {
+      const w = WEEKDAYS[new Date(year, month0, day).getDay()];
+      const dateKey = `${year}-${pad2(month0 + 1)}-${pad2(day)}`;
+      const holidayName = getJapaneseHolidays(year)[dateKey] || '';
+      const dayEvents = getEventsForMode(year, month0, 'schedule')
+        .filter((ev) => ev.day === day)
+        .sort((a, b) => (a.startMinutes ?? -1) - (b.startMinutes ?? -1));
+
+      dayDetailTitle.textContent = `${year}年${month0 + 1}月${day}日（${w}）`;
+      detailDate = { year, month0, day };
+      dayDetailList.innerHTML = '';
+
+      if (holidayName) {
+        const li = document.createElement('li');
+        li.className = 'day-detail-item';
+        const bar = document.createElement('span');
+        bar.className = 'day-detail-bar';
+        bar.style.background = 'var(--holiday-pill-bg)';
+        const txt = document.createElement('span');
+        txt.className = 'day-detail-title';
+        txt.textContent = holidayName;
+        const row = document.createElement('div');
+        row.className = 'day-detail-row';
+        row.appendChild(bar);
+        row.appendChild(txt);
+        li.appendChild(row);
+        dayDetailList.appendChild(li);
+      }
+
+      if (dayEvents.length > 0) {
+        dayEvents.forEach((ev) => {
+          const li = document.createElement('li');
+          li.className = 'day-detail-item';
+          const bar = document.createElement('span');
+          bar.className = 'day-detail-bar';
+          bar.style.background = ev.color || '#3b82f6';
+          const txt = document.createElement('span');
+          txt.className = 'day-detail-title';
+          txt.textContent = ev.title;
+          const time = document.createElement('span');
+          time.className = 'day-detail-time';
+          if (ev.isAllDay || typeof ev.startMinutes !== 'number' || ev.startMinutes < 0) {
+            time.textContent = ev.isMultiDay
+              ? `${ev.fullStartMonth + 1}/${ev.fullStartDay}〜${ev.fullEndMonth + 1}/${ev.fullEndDay}`
+              : '終日';
+          } else if (ev.isMultiDay) {
+            time.textContent = `${ev.fullStartMonth + 1}/${ev.fullStartDay} ${formatMinutes(ev.startMinutes)}〜${ev.fullEndMonth + 1}/${ev.fullEndDay} ${formatMinutes(ev.endMinutes)}`;
+          } else {
+            time.textContent = `${formatMinutes(ev.startMinutes)}〜${formatMinutes(ev.endMinutes)}`;
+          }
+          const titleRow = document.createElement('div');
+          titleRow.className = 'day-detail-row';
+          titleRow.appendChild(bar);
+          titleRow.appendChild(txt);
+          const subRow = document.createElement('div');
+          subRow.className = 'day-detail-row';
+          subRow.appendChild(time);
+          if (ev.eventId) {
+            const editBtn = document.createElement('button');
+            editBtn.className = 'edit-btn';
+            editBtn.type = 'button';
+            editBtn.textContent = '編集';
+            editBtn.style.marginLeft = 'auto';
+            editBtn.addEventListener('click', () => openEventEditor(ev));
+            subRow.appendChild(editBtn);
+          }
+          li.appendChild(titleRow);
+          li.appendChild(subRow);
+          dayDetailList.appendChild(li);
+        });
+      }
+
+      if (!holidayName && dayEvents.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'day-detail-empty';
+        li.textContent = '予定はありません';
+        dayDetailList.appendChild(li);
+      }
+
+      dayDetailModal.classList.add('open');
+    }
+
+    let detailDate = null;
+    let detailOpenTimer = null;
+    function cancelPendingDetail() {
+      if (detailOpenTimer !== null) {
+        clearTimeout(detailOpenTimer);
+        detailOpenTimer = null;
+      }
+    }
+    function openDayDetailDelayed(year, month0, day) {
+      cancelPendingDetail();
+      detailOpenTimer = setTimeout(() => {
+        detailOpenTimer = null;
+        openDayDetail(year, month0, day);
+      }, 260);
+    }
+
+    // --- GAS relay ---
+    function useGas() {
+      return !!(state.gasUrl && state.gasKey);
+    }
+    function updateDirectConnectVisibility() {
+      const hide = useGas();
+      directConnectWrap.style.display = hide ? 'none' : '';
+      directHelpDetails.style.display = hide ? 'none' : '';
+      if (hide) googleStatusText.textContent = '';
+    }
+    async function gasRequest(action, payload) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 25000);
+      try {
+        // text/plain keeps this a simple request (no CORS preflight,
+        // which Apps Script cannot answer).
+        const res = await fetch(state.gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ key: state.gasKey, action, ...(payload || {}) }),
+          signal: ctrl.signal
+        });
+        if (!res.ok) throw new Error('http ' + res.status);
+        const data = await res.json();
+        if (!data || !data.ok) throw new Error((data && data.error) || 'gas error');
+        return data;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // --- Event editor (create / edit / delete; recurring = this occurrence only) ---
+    let editingEvent = null;
+    let creatingEvent = false;
+    let editorBusy = false;
+
+    function dateInputValue(dt) {
+      return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    }
+    function timeInputValue(dt) {
+      return `${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
+    }
+    function shiftDateStr(dateStr, days) {
+      const dt = new Date(dateStr + 'T00:00:00');
+      dt.setDate(dt.getDate() + days);
+      return dateInputValue(dt);
+    }
+    function localDateTimeWithOffset(dateStr, timeStr) {
+      const dt = new Date(`${dateStr}T${timeStr}:00`);
+      const offMin = -dt.getTimezoneOffset();
+      const sign = offMin >= 0 ? '+' : '-';
+      const abs = Math.abs(offMin);
+      return `${dateStr}T${timeStr}:00${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+    }
+    function syncEditorAllDay() {
+      const allDay = editorAllDayInput.checked;
+      editorStartTimeInput.style.display = allDay ? 'none' : '';
+      editorEndTimeInput.style.display = allDay ? 'none' : '';
+    }
+
+    function openEventEditor(ev) {
+      if (!ev || !ev.eventId) return;
+      editingEvent = ev;
+      creatingEvent = false;
+      editorModalTitle.textContent = '予定の編集';
+      editorCalendarSelectWrap.style.display = 'none';
+      editorCalendarName.style.display = '';
+      editorDeleteBtn.style.display = '';
+      editorSaveBtn.textContent = '保存';
+      const meta = state.calendars.find((c) => c.id === ev.calId);
+      editorCalendarName.textContent = meta ? meta.summary : ev.calId;
+      editorRecurringNote.style.display = ev.recurringEventId ? '' : 'none';
+      editorTitleInput.value = ev.title === '(タイトルなし)' ? '' : ev.title;
+      editorAllDayInput.checked = !!ev.isAllDay;
+      if (ev.isAllDay) {
+        editorStartDateInput.value = ev.startRaw;
+        editorEndDateInput.value = shiftDateStr(ev.endRaw, -1);
+        editorStartTimeInput.value = '09:00';
+        editorEndTimeInput.value = '10:00';
+      } else {
+        const startDt = new Date(ev.startRaw);
+        const endDt = new Date(ev.endRaw);
+        editorStartDateInput.value = dateInputValue(startDt);
+        editorStartTimeInput.value = timeInputValue(startDt);
+        editorEndDateInput.value = dateInputValue(endDt);
+        editorEndTimeInput.value = timeInputValue(endDt);
+      }
+      syncEditorAllDay();
+      editorStatusText.textContent = '';
+      eventEditorModal.classList.add('open');
+    }
+
+    function openNewEventEditor(year, month0, day) {
+      editingEvent = null;
+      creatingEvent = true;
+      editorModalTitle.textContent = '予定の新規作成';
+      editorCalendarName.style.display = 'none';
+      editorRecurringNote.style.display = 'none';
+      editorDeleteBtn.style.display = 'none';
+      editorSaveBtn.textContent = '作成';
+      // Calendars the user can write to (accessRole absent = assume writable)
+      const writable = state.calendars.filter((c) => !c.accessRole || c.accessRole === 'owner' || c.accessRole === 'writer');
+      const list = writable.length > 0 ? writable : state.calendars;
+      editorCalendarSelect.innerHTML = '';
+      list.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.summary || c.id;
+        editorCalendarSelect.appendChild(opt);
+      });
+      const primary = list.find((c) => c.primary);
+      if (primary) editorCalendarSelect.value = primary.id;
+      editorCalendarSelectWrap.style.display = list.length > 0 ? '' : 'none';
+      const dateStr = `${year}-${pad2(month0 + 1)}-${pad2(day)}`;
+      editorTitleInput.value = '';
+      editorAllDayInput.checked = false;
+      editorStartDateInput.value = dateStr;
+      editorEndDateInput.value = dateStr;
+      editorStartTimeInput.value = '09:00';
+      editorEndTimeInput.value = '10:00';
+      syncEditorAllDay();
+      editorStatusText.textContent = list.length > 0 ? '' : 'カレンダー一覧が取得できていません。更新してから再度お試しください。';
+      eventEditorModal.classList.add('open');
+    }
+
+    function closeEventEditor() {
+      eventEditorModal.classList.remove('open');
+      editingEvent = null;
+      creatingEvent = false;
+    }
+
+    async function ensureWriteConsent() {
+      if (useGas()) return true;
+      // First edit after the scope upgrade needs one consent popup.
+      if (localStorage.getItem(STORAGE_KEYS.scopeVersion) !== 'events-v1') {
+        await requestToken('consent', undefined, FULL_SCOPE);
+        localStorage.setItem(STORAGE_KEYS.scopeVersion, 'events-v1');
+        return true;
+      }
+      return ensureFreshToken();
+    }
+
+    function editorErrorMessage(status) {
+      if (status === 403) return 'この予定は編集できません（共有カレンダーで権限がない場合があります）。';
+      if (status === 404 || status === 410) return '予定が見つかりませんでした。すでに削除されている可能性があります。';
+      if (status === 401) return '認証が切れています。設定の「Google連携 / 更新」を押してください。';
+      return `失敗しました（エラー ${status}）。`;
+    }
+
+    async function afterEventChanged() {
+      closeEventEditor();
+      dayDetailModal.classList.remove('open');
+      state.fetchedMonths.clear();
+      state.fetchedAt = {};
+      await refreshEvents(true);
+    }
+
+    async function saveEventEditor() {
+      if ((!editingEvent && !creatingEvent) || editorBusy) return;
+      const title = editorTitleInput.value.trim();
+      if (!title) { editorStatusText.textContent = 'タイトルを入力してください。'; return; }
+      const allDay = editorAllDayInput.checked;
+      const startDate = editorStartDateInput.value;
+      const endDate = editorEndDateInput.value;
+      if (!startDate || !endDate) { editorStatusText.textContent = '日付を入力してください。'; return; }
+      let startObj;
+      let endObj;
+      if (allDay) {
+        if (endDate < startDate) { editorStatusText.textContent = '終了日は開始日以降にしてください。'; return; }
+        startObj = { date: startDate };
+        endObj = { date: shiftDateStr(endDate, 1) }; // API end date is exclusive
+      } else {
+        const startTime = editorStartTimeInput.value;
+        const endTime = editorEndTimeInput.value;
+        if (!startTime || !endTime) { editorStatusText.textContent = '時刻を入力してください。'; return; }
+        if (`${endDate}T${endTime}` <= `${startDate}T${startTime}`) {
+          editorStatusText.textContent = '終了は開始より後にしてください。';
+          return;
+        }
+        startObj = { dateTime: localDateTimeWithOffset(startDate, startTime) };
+        endObj = { dateTime: localDateTimeWithOffset(endDate, endTime) };
+      }
+      const targetCalendarId = creatingEvent ? editorCalendarSelect.value : editingEvent.calId;
+      if (!targetCalendarId) { editorStatusText.textContent = 'カレンダーを選んでください。'; return; }
+      editorBusy = true;
+      editorSaveBtn.disabled = true;
+      editorDeleteBtn.disabled = true;
+      editorStatusText.textContent = creatingEvent ? '作成中...' : '保存中...';
+      try {
+        if (!(await ensureWriteConsent())) throw new Error('auth');
+        if (creatingEvent) {
+          const resource = { summary: title, start: startObj, end: endObj };
+          if (useGas()) {
+            await gasRequest('createEvent', { calendarId: targetCalendarId, resource });
+          } else {
+            const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(targetCalendarId)}/events`;
+            const postRes = await fetch(url, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify(resource)
+            });
+            if (!postRes.ok) throw new Error('http ' + postRes.status);
+          }
+          let selectionChanged = false;
+          if (!state.scheduleCalendars.includes(targetCalendarId)) {
+            state.scheduleCalendars.push(targetCalendarId);
+            localStorage.setItem(STORAGE_KEYS.scheduleCalendars, JSON.stringify(state.scheduleCalendars));
+            selectionChanged = true;
+          }
+          if (!state.normalCalendars.includes(targetCalendarId)) {
+            state.normalCalendars.push(targetCalendarId);
+            state.normalCalendarsInitialized = true;
+            localStorage.setItem(STORAGE_KEYS.normalCalendars, JSON.stringify(state.normalCalendars));
+            localStorage.setItem(STORAGE_KEYS.normalCalendarsInitialized, 'true');
+            selectionChanged = true;
+          }
+          if (selectionChanged) renderCalendarChoices();
+          await afterEventChanged();
+          return;
+        }
+        let resource;
+        if (useGas()) {
+          resource = (await gasRequest('getEvent', {
+            calendarId: editingEvent.calId, eventId: editingEvent.eventId
+          })).item;
+        } else {
+          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
+          const getRes = await fetch(url, { headers: { Authorization: `Bearer ${state.accessToken}` } });
+          if (!getRes.ok) throw new Error('http ' + getRes.status);
+          resource = await getRes.json();
+        }
+        resource.summary = title;
+        resource.start = startObj;
+        resource.end = endObj;
+        if (useGas()) {
+          await gasRequest('updateEvent', {
+            calendarId: editingEvent.calId, eventId: editingEvent.eventId, resource
+          });
+        } else {
+          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
+          const putRes = await fetch(url, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(resource)
+          });
+          if (!putRes.ok) throw new Error('http ' + putRes.status);
+        }
+        await afterEventChanged();
+      } catch (e) {
+        const m = /^http (\d+)$/.exec(e && e.message || '');
+        if (m) {
+          editorStatusText.textContent = editorErrorMessage(Number(m[1]));
+        } else if (e && e.message === 'unknown action') {
+          editorStatusText.textContent = 'GAS中継のコード更新が必要です（新規作成対応版への差し替えと再デプロイ）。';
+        } else if (useGas()) {
+          editorStatusText.textContent = '保存できませんでした。通信状態を確認して再度お試しください。';
+        } else {
+          editorStatusText.textContent = '保存できませんでした。設定の「Google連携 / 更新」を押してから再度お試しください。';
+        }
+      } finally {
+        editorBusy = false;
+        editorSaveBtn.disabled = false;
+        editorDeleteBtn.disabled = false;
+      }
+    }
+
+    async function deleteEventEditor() {
+      if (!editingEvent || editorBusy) return;
+      const note = editingEvent.recurringEventId ? '\n（繰り返し予定のこの回だけを削除します）' : '';
+      if (!confirm(`「${editingEvent.title}」を削除しますか？${note}`)) return;
+      editorBusy = true;
+      editorSaveBtn.disabled = true;
+      editorDeleteBtn.disabled = true;
+      editorStatusText.textContent = '削除中...';
+      try {
+        if (!(await ensureWriteConsent())) throw new Error('auth');
+        if (useGas()) {
+          await gasRequest('deleteEvent', {
+            calendarId: editingEvent.calId, eventId: editingEvent.eventId
+          });
+        } else {
+          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
+          const res = await fetch(url, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${state.accessToken}` }
+          });
+          if (!res.ok && res.status !== 410) throw new Error('http ' + res.status);
+        }
+        await afterEventChanged();
+      } catch (e) {
+        const m = /^http (\d+)$/.exec(e && e.message || '');
+        editorStatusText.textContent = m ? editorErrorMessage(Number(m[1]))
+          : '削除できませんでした。設定の「Google連携 / 更新」を押してから再度お試しください。';
+      } finally {
+        editorBusy = false;
+        editorSaveBtn.disabled = false;
+        editorDeleteBtn.disabled = false;
+      }
+    }
+
+    function populateSchedWeekEvents(eventsGrid, year, month0, weekDays) {
+      eventsGrid.innerHTML = '';
+      const holidays = getJapaneseHolidays(year);
+      const monthEvents = getEventsForMode(year, month0, 'schedule');
+
+      const dayToCol = {};
+      weekDays.forEach((d, col) => {
+        if (d !== null) dayToCol[d] = col;
+      });
+
+      const segments = [];
+
+      // 1. Holidays (single-day segments)
+      weekDays.forEach((d, col) => {
+        if (d === null) return;
+        const dateKey = `${year}-${pad2(month0 + 1)}-${pad2(d)}`;
+        const hName = holidays[dateKey];
+        if (hName) {
+          segments.push({
+            startCol: col,
+            endCol: col,
+            title: hName,
+            color: '#9f1239',
+            isHoliday: true,
+            contLeft: false,
+            contRight: false,
+            priority: 0
+          });
+        }
+      });
+
+      // 2. Group events within this week by eventKey to create connected spanning bars
+      const grouped = new Map();
+      monthEvents.forEach((ev) => {
+        const col = dayToCol[ev.day];
+        if (col === undefined) return;
+        const key = ev.eventKey || `${ev.calId}::${ev.date}::${ev.title}`;
+        if (!grouped.has(key)) {
+          grouped.set(key, {
+            ev,
+            cols: [col],
+            days: [ev.day]
+          });
+        } else {
+          const g = grouped.get(key);
+          if (!g.cols.includes(col)) {
+            g.cols.push(col);
+            g.days.push(ev.day);
+          }
+        }
+      });
+
+      grouped.forEach(({ ev, cols, days }) => {
+        cols.sort((a, b) => a - b);
+        days.sort((a, b) => a - b);
+        const startCol = cols[0];
+        const endCol = cols[cols.length - 1];
+        const firstDayInWeek = days[0];
+        const lastDayInWeek = days[days.length - 1];
+
+        const contLeft = !!(ev.isMultiDay && (
+          ev.fullStartYear < year ||
+          ev.fullStartMonth < month0 ||
+          ev.fullStartDay < firstDayInWeek
+        ));
+        const contRight = !!(ev.isMultiDay && (
+          ev.fullEndYear > year ||
+          ev.fullEndMonth > month0 ||
+          ev.fullEndDay > lastDayInWeek
+        ));
+
+        const spanLen = endCol - startCol + 1;
+        segments.push({
+          startCol,
+          endCol,
+          title: ev.title,
+          color: ev.color || '#3b82f6',
+          startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
+          isHoliday: false,
+          contLeft,
+          contRight,
+          priority: spanLen > 1 || ev.isMultiDay ? 1 : 2
+        });
+      });
+
+      // Sort: holidays -> multi-day (earliest start, longest span) -> single-day
+      segments.sort((a, b) => {
+        if (a.priority !== b.priority) return a.priority - b.priority;
+        if (a.startCol !== b.startCol) return a.startCol - b.startCol;
+        const bySpan = (b.endCol - b.startCol) - (a.endCol - a.startCol);
+        if (bySpan !== 0) return bySpan;
+        return (a.startMinutes ?? -1) - (b.startMinutes ?? -1);
+      });
+
+      // Greedy lane assignment so spanning bars and single-day events never overlap
+      const lanes = [];
+      segments.forEach((seg) => {
+        let placedLane = -1;
+        for (let l = 0; l < lanes.length; l++) {
+          let free = true;
+          for (let c = seg.startCol; c <= seg.endCol; c++) {
+            if (lanes[l][c]) {
+              free = false;
+              break;
+            }
+          }
+          if (free) {
+            placedLane = l;
+            break;
+          }
+        }
+        if (placedLane === -1) {
+          placedLane = lanes.length;
+          lanes.push([false, false, false, false, false, false, false]);
+        }
+        for (let c = seg.startCol; c <= seg.endCol; c++) {
+          lanes[placedLane][c] = true;
+        }
+        seg.lane = placedLane;
+      });
+
+      segments.forEach((seg) => {
+        const pill = document.createElement('div');
+        pill.className = 'sched-pill' +
+          (seg.isHoliday ? ' is-holiday' : '') +
+          (!seg.isHoliday && typeof seg.startMinutes === 'number' && seg.startMinutes >= 0 ? ' is-timed' : '') +
+          (seg.contLeft ? ' span-cont-left' : '') +
+          (seg.contRight ? ' span-cont-right' : '');
+        if (!seg.isHoliday) {
+          const isTimed = typeof seg.startMinutes === 'number' && seg.startMinutes >= 0;
+          if (isTimed) {
+            // No fill: title and underline take the calendar color
+            pill.style.background = 'transparent';
+            pill.style.color = seg.color;
+          } else {
+            pill.style.background = seg.color;
+            // Keep text readable on light calendar colors
+            const hex = /^#([0-9a-f]{6})$/i.exec(seg.color || '');
+            if (hex) {
+              const n = parseInt(hex[1], 16);
+              const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+              if (lum > 170) pill.style.color = '#18181b';
+            }
+          }
+        }
+        pill.style.gridColumn = `${seg.startCol + 1} / ${seg.endCol + 2}`;
+        pill.style.gridRow = String(seg.lane + 1);
+        pill.textContent = seg.title;
+
+        pill.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const rect = eventsGrid.getBoundingClientRect();
+          const colWidth = rect.width / 7;
+          let tappedCol = Math.floor((e.clientX - rect.left) / colWidth);
+          tappedCol = Math.max(seg.startCol, Math.min(seg.endCol, tappedCol));
+          const tappedDay = weekDays[tappedCol] || weekDays[seg.startCol];
+          if (tappedDay !== null) {
+            openDayDetailDelayed(year, month0, tappedDay);
+          }
+        });
+
+        eventsGrid.appendChild(pill);
+      });
+    }
+
+    function buildScheduleMonthBlock(year, month0, offset) {
+      const today = new Date();
+      const todayKey = `${today.getFullYear()}-${pad2(today.getMonth() + 1)}-${pad2(today.getDate())}`;
+      const holidays = getJapaneseHolidays(year);
+
+      const monthBlock = document.createElement('section');
+      monthBlock.className = 'sched-month-block';
+      monthBlock.dataset.offset = String(offset);
+      monthBlock.dataset.year = String(year);
+      monthBlock.dataset.month = String(month0);
+
+      // Full-width month separator row (without wareki)
+      const sep = document.createElement('div');
+      sep.className = 'sched-month-separator';
+      sep.textContent = `${year}年${pad2(month0 + 1)}月`;
+      monthBlock.appendChild(sep);
+
+      const weeksWrap = document.createElement('div');
+      weeksWrap.className = 'sched-month-weeks';
+
+      const firstDay = new Date(year, month0, 1).getDay();
+      const daysInMonth = new Date(year, month0 + 1, 0).getDate();
+      const totalWeeks = Math.ceil((firstDay + daysInMonth) / 7);
+
+      for (let w = 0; w < totalWeeks; w++) {
+        const weekDays = [];
+        for (let col = 0; col < 7; col++) {
+          const cellIdx = w * 7 + col;
+          if (cellIdx < firstDay || cellIdx >= firstDay + daysInMonth) {
+            weekDays.push(null);
+          } else {
+            weekDays.push(cellIdx - firstDay + 1);
+          }
+        }
+
+        const weekRow = document.createElement('div');
+        weekRow.className = 'sched-week-row';
+        weekRow.dataset.year = String(year);
+        weekRow.dataset.month = String(month0);
+        weekRow.dataset.weekDays = JSON.stringify(weekDays);
+
+        // Background columns (grid lines, today border, click targets)
+        const bgRow = document.createElement('div');
+        bgRow.className = 'sched-week-bg';
+
+        // Foreground date numbers
+        const datesRow = document.createElement('div');
+        datesRow.className = 'sched-week-dates';
+
+        weekDays.forEach((d, col) => {
+          const bgCol = document.createElement('div');
+          bgCol.className = 'sched-bg-col';
+
+          const head = document.createElement('div');
+          head.className = 'sched-day-head';
+
+          if (d === null) {
+            bgCol.classList.add('is-empty');
+            head.classList.add('is-empty');
+          } else {
+            const dateKey = `${year}-${pad2(month0 + 1)}-${pad2(d)}`;
+            const holidayName = holidays[dateKey] || '';
+            if (col === 0) head.classList.add('sun');
+            if (col === 6) head.classList.add('sat');
+            if (holidayName) head.classList.add('holiday');
+            if (dateKey === todayKey) {
+              bgCol.classList.add('today');
+              head.classList.add('today');
+            }
+
+            const num = document.createElement('span');
+            num.className = 'sched-day-num';
+            num.textContent = String(d);
+            head.appendChild(num);
+
+            const openFn = () => openDayDetailDelayed(year, month0, d);
+            bgCol.addEventListener('click', openFn);
+            head.addEventListener('click', openFn);
+          }
+
+          bgRow.appendChild(bgCol);
+          datesRow.appendChild(head);
+        });
+
+        const content = document.createElement('div');
+        content.className = 'sched-week-content';
+        content.appendChild(datesRow);
+
+        const eventsGrid = document.createElement('div');
+        eventsGrid.className = 'sched-week-events';
+        populateSchedWeekEvents(eventsGrid, year, month0, weekDays);
+        content.appendChild(eventsGrid);
+
+        weekRow.appendChild(bgRow);
+        weekRow.appendChild(content);
+        weeksWrap.appendChild(weekRow);
+      }
+
+      monthBlock.appendChild(weeksWrap);
+      return monthBlock;
+    }
+
+    // Month-separated vertical grid for Schedule Mode (New row + separator at each month boundary)
+    function buildContinuousScheduleBlock() {
+      const block = document.createElement('div');
+      block.className = 'schedule-block';
+
+      const wdRow = document.createElement('div');
+      wdRow.className = 'schedule-weekdays';
+      WEEKDAYS.forEach((w, idx) => {
+        const div = document.createElement('div');
+        div.textContent = w;
+        if (idx === 0) div.className = 'sun';
+        if (idx === 6) div.className = 'sat';
+        wdRow.appendChild(div);
+      });
+      block.appendChild(wdRow);
+
+      const stage = document.createElement('div');
+      stage.className = 'schedule-stage';
+
+      const watermark = document.createElement('div');
+      watermark.className = 'schedule-watermark';
+      watermark.textContent = `${state.activeMonth + 1}月`;
+      stage.appendChild(watermark);
+
+      const wrap = document.createElement('div');
+      wrap.className = 'schedule-grid-wrap';
+      wrap.id = 'scheduleGridWrap';
+
+      const grid = document.createElement('div');
+      grid.className = 'schedule-grid';
+      grid.id = 'scheduleGrid';
+
+      const blockEls = [];
+      state.monthOffsets.forEach((off) => {
+        const { year, month0 } = getMonthByOffset(off);
+        const blk = buildScheduleMonthBlock(year, month0, off);
+        blockEls.push(blk);
+        grid.appendChild(blk);
+      });
+
+      wrap.appendChild(grid);
+      stage.appendChild(wrap);
+      block.appendChild(stage);
+
+      calendarContainer.innerHTML = '';
+      calendarContainer.appendChild(block);
+
+      const targetBlock = blockEls.find((el) => Number(el.dataset.offset) === state.activeMonthOffset);
+      if (targetBlock) {
+        wrap.scrollTop = targetBlock.offsetTop;
+      }
+
+      let extending = false;
+      let scrollTicking = false;
+      wrap.addEventListener('scroll', () => {
+        if (scrollTicking) return;
+        scrollTicking = true;
+        requestAnimationFrame(() => {
+          scrollTicking = false;
+          const midY = wrap.scrollTop + wrap.clientHeight * 0.35;
+          let foundY = state.activeYear;
+          let foundM = state.activeMonth;
+          let foundOff = state.activeMonthOffset;
+          for (const blk of blockEls) {
+            if (blk.offsetTop <= midY) {
+              foundY = Number(blk.dataset.year);
+              foundM = Number(blk.dataset.month);
+              foundOff = Number(blk.dataset.offset);
+            } else {
+              break;
+            }
+          }
+          if (foundY !== state.activeYear || foundM !== state.activeMonth) {
+            state.activeYear = foundY;
+            state.activeMonth = foundM;
+            state.activeMonthOffset = foundOff;
+            watermark.textContent = `${foundM + 1}月`;
+            ensureMonthFetched(foundY, foundM);
+            updateEventsInDOM();
+          }
+
+          if (extending) return;
+
+          // Prepend earlier 3 months seamlessly without interrupting scroll
+          if (wrap.scrollTop < 400) {
+            extending = true;
+            const prevHeight = wrap.scrollHeight;
+            const prevTop = wrap.scrollTop;
+            const firstOff = state.monthOffsets[0];
+            const newOffsets = [firstOff - 3, firstOff - 2, firstOff - 1];
+            state.monthOffsets = [...newOffsets, ...state.monthOffsets];
+
+            const frag = document.createDocumentFragment();
+            const newEls = [];
+            newOffsets.forEach((off) => {
+              const { year, month0 } = getMonthByOffset(off);
+              const blk = buildScheduleMonthBlock(year, month0, off);
+              newEls.push(blk);
+              frag.appendChild(blk);
+              ensureMonthFetched(year, month0);
+            });
+            grid.insertBefore(frag, grid.firstChild);
+            blockEls.unshift(...newEls);
+
+            const addedHeight = wrap.scrollHeight - prevHeight;
+            wrap.scrollTop = prevTop + addedHeight;
+            if (blockEls.length > MAX_MONTH_BLOCKS) {
+              const removeCount = blockEls.length - MAX_MONTH_BLOCKS;
+              blockEls.splice(blockEls.length - removeCount, removeCount)
+                .forEach((el) => el.remove());
+              state.monthOffsets.splice(state.monthOffsets.length - removeCount, removeCount);
+            }
+            extending = false;
+          }
+
+          // Append next 3 months seamlessly without interrupting scroll
+          if (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 400) {
+            extending = true;
+            const lastOff = state.monthOffsets[state.monthOffsets.length - 1];
+            const newOffsets = [lastOff + 1, lastOff + 2, lastOff + 3];
+            state.monthOffsets = [...state.monthOffsets, ...newOffsets];
+
+            const frag = document.createDocumentFragment();
+            newOffsets.forEach((off) => {
+              const { year, month0 } = getMonthByOffset(off);
+              const blk = buildScheduleMonthBlock(year, month0, off);
+              blockEls.push(blk);
+              frag.appendChild(blk);
+              ensureMonthFetched(year, month0);
+            });
+            grid.appendChild(frag);
+            if (blockEls.length > MAX_MONTH_BLOCKS) {
+              const removeCount = blockEls.length - MAX_MONTH_BLOCKS;
+              const removed = blockEls.splice(0, removeCount);
+              const removedHeight = removed.reduce((sum, el) => sum + el.offsetHeight, 0);
+              removed.forEach((el) => el.remove());
+              state.monthOffsets.splice(0, removeCount);
+              wrap.scrollTop = Math.max(0, wrap.scrollTop - removedHeight);
+            }
+            extending = false;
+          }
+        });
+      }, { passive: true });
+    }
+
+    // Update only the event lists/cells in existing DOM so scroll position is NEVER disturbed
+    function updateEventsInDOM() {
+      const nearActive = (off) => Math.abs(off - state.activeMonthOffset) <= 2;
+      if (state.viewMode === 'schedule') {
+        const weekRows = document.querySelectorAll('#scheduleGrid .sched-week-row');
+        weekRows.forEach((row) => {
+          const block = row.closest('.sched-month-block');
+          if (block && !nearActive(Number(block.dataset.offset))) return;
+          const y = Number(row.dataset.year);
+          const m0 = Number(row.dataset.month);
+          const weekDays = JSON.parse(row.dataset.weekDays || '[]');
+          const eventsGrid = row.querySelector('.sched-week-events');
+          if (eventsGrid) {
+            populateSchedWeekEvents(eventsGrid, y, m0, weekDays);
+          }
+        });
+      } else {
+        const sections = document.querySelectorAll('#verticalMonthsScroll .month-section');
+        sections.forEach((sec) => {
+          if (!nearActive(Number(sec.dataset.offset))) return;
+          const y = Number(sec.dataset.year);
+          const m0 = Number(sec.dataset.month);
+          const agendaWrap = sec.querySelector('.month-agenda');
+          if (agendaWrap) {
+            populateMonthAgenda(agendaWrap, y, m0);
+          }
+        });
+      }
+    }
+
+    function renderFull() {
+      renderTopHeader();
+      applyTheme();
+      applyFontSizes();
+      applyViewMode();
+
+      if (state.viewMode === 'schedule') {
+        buildContinuousScheduleBlock();
+      } else {
+        buildVerticalMonthsView();
+      }
+    }
+
+    function goToday(instant) {
+      cancelPendingDetail();
+      const now = new Date();
+      state.activeYear = now.getFullYear();
+      state.activeMonth = now.getMonth();
+      state.activeMonthOffset = 0;
+      if (!state.monthOffsets.includes(0)) {
+        state.monthOffsets = [];
+        for (let o = -3; o <= 6; o++) state.monthOffsets.push(o);
+        renderFull();
+        refreshEvents(!instant);
+        return;
+      }
+
+      if (state.viewMode === 'schedule') {
+        const wrap = document.getElementById('scheduleGridWrap');
+        const target = document.querySelector('#scheduleGrid .sched-month-block[data-offset="0"]');
+        if (wrap && target) {
+          wrap.scrollTo?.({ top: target.offsetTop, behavior: instant ? 'auto' : 'smooth' });
+        } else {
+          renderFull();
+        }
+      } else {
+        const scrollWrap = document.getElementById('verticalMonthsScroll');
+        const target = scrollWrap && scrollWrap.querySelector('.month-section[data-offset="0"]');
+        if (scrollWrap && target) {
+          scrollWrap.scrollTo?.({ top: target.offsetTop, behavior: instant ? 'auto' : 'smooth' });
+        } else {
+          renderFull();
+        }
+      }
+      refreshEvents(!instant);
+    }
+
+    let flipping = false;
+    function flipViewMode(direction) {
+      if (flipping) return;
+      flipping = true;
+      const nextMode = state.viewMode === 'schedule' ? 'single' : 'schedule';
+      const outClass = direction === 'left' ? 'flip-out-left' : 'flip-out-right';
+      const inClass = direction === 'left' ? 'flip-in-from-right' : 'flip-in-from-left';
+      flipInner.classList.remove('dragging');
+      flipInner.style.transform = '';
+      flipInner.style.opacity = '';
+      flipInner.classList.add(outClass);
+
+      setTimeout(() => {
+        state.viewMode = nextMode;
+        localStorage.setItem(STORAGE_KEYS.viewMode, state.viewMode);
+        renderFull();
+        // Place the new view offset without animation, then slide it in.
+        flipInner.classList.add('no-transition', inClass);
+        flipInner.classList.remove(outClass);
+        void flipInner.offsetWidth;
+        flipInner.classList.remove('no-transition', inClass);
+        setTimeout(() => {
+          flipping = false;
+          // Data is already on screen; only refresh if it is stale.
+          refreshEvents(false);
+        }, 300);
+      }, 180);
+    }
+
+    function clearDragOffset() {
+      flipInner.classList.remove('dragging');
+      flipInner.style.transform = '';
+      flipInner.style.opacity = '';
+    }
+
+    // Touch Gesture Handling: Lock vertical scroll so horizontal flip never misfires
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchId = null;
+    let isVerticalScroll = false;
+    let isHorizontalDrag = false;
+    let lastTapTime = 0;
+    let suppressClickUntil = 0;
+
+    flipStage.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) {
+        touchId = null;
+        return;
+      }
+      touchId = e.touches[0].identifier;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      isVerticalScroll = false;
+      isHorizontalDrag = false;
+    }, { passive: true });
+
+    flipStage.addEventListener('touchmove', (e) => {
+      if (touchId === null || e.touches.length !== 1 || isVerticalScroll) return;
+      if (e.touches[0].identifier !== touchId) return;
+      const dx = e.touches[0].clientX - touchStartX;
+      const dy = e.touches[0].clientY - touchStartY;
+      if (!isHorizontalDrag && Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
+        isVerticalScroll = true;
+        return;
+      }
+      // Finger-following drag once the gesture is clearly horizontal.
+      if (!isVerticalScroll && !flipping && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+        isHorizontalDrag = true;
+      }
+      if (isHorizontalDrag) {
+        flipInner.classList.add('dragging');
+        flipInner.style.transform = `translate3d(${dx * 0.55}px, 0, 0)`;
+        flipInner.style.opacity = String(1 - Math.min(Math.abs(dx) / 700, 0.4));
+      }
+    }, { passive: true });
+
+    flipStage.addEventListener('touchcancel', () => {
+      touchId = null;
+      isVerticalScroll = false;
+      isHorizontalDrag = false;
+      clearDragOffset();
+    }, { passive: true });
+
+    // A swipe that flips the view must not also click the pill under the finger
+    flipStage.addEventListener('click', (e) => {
+      if (Date.now() < suppressClickUntil) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
+
+    // Normal view: tapping a date toggles that month's agenda list.
+    // Delayed briefly so a double tap (return to today) does not toggle twice.
+    let pendingAgendaToggle = null;
+    flipStage.addEventListener('click', (e) => {
+      if (state.viewMode === 'schedule') return;
+      const cell = e.target.closest('.day-cell:not(.other-month)');
+      if (!cell) return;
+      const section = cell.closest('.month-section');
+      if (!section) return;
+      if (pendingAgendaToggle) {
+        clearTimeout(pendingAgendaToggle);
+        pendingAgendaToggle = null;
+        return;
+      }
+      pendingAgendaToggle = setTimeout(() => {
+        pendingAgendaToggle = null;
+        const monthKey = cell.dataset.date.slice(0, 7);
+        const opening = !section.classList.contains('agenda-open');
+        section.querySelectorAll('.day-cell.tapped').forEach((c) => c.classList.remove('tapped'));
+        if (opening) {
+          agendaOpenMonths.add(monthKey);
+          section.classList.add('agenda-open');
+          cell.classList.add('tapped');
+        } else {
+          agendaOpenMonths.delete(monthKey);
+          section.classList.remove('agenda-open');
+        }
+      }, 260);
+    });
+
+    flipStage.addEventListener('touchend', (e) => {
+      if (touchId === null || e.changedTouches.length !== 1) return;
+      if (e.changedTouches[0].identifier !== touchId) return;
+      touchId = null;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+
+      const wasDragging = isHorizontalDrag;
+      isHorizontalDrag = false;
+      // Clear horizontal flip only when not vertically scrolling
+      if (!isVerticalScroll && Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 2.0) {
+        suppressClickUntil = Date.now() + 500;
+        flipViewMode(dx < 0 ? 'left' : 'right');
+        lastTapTime = 0;
+        return;
+      }
+      if (wasDragging) clearDragOffset(); // spring back
+
+      // Double tap returns to Today (and cancels the pending detail open)
+      if (!isVerticalScroll && Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+        const now = Date.now();
+        if (now - lastTapTime < 300) {
+          suppressClickUntil = Date.now() + 500;
+          goToday();
+          lastTapTime = 0;
+        } else {
+          lastTapTime = now;
+        }
+      }
+    }, { passive: true });
+
+    flipStage.addEventListener('dblclick', () => {
+      suppressClickUntil = Date.now() + 500;
+      goToday();
+    });
+
+    // Dock Controls
+    todayBtn.addEventListener('click', goToday);
+
+    scheduleBtn.addEventListener('click', () => {
+      flipViewMode(state.viewMode === 'schedule' ? 'right' : 'left');
+    });
+
+    settingsBtn.addEventListener('click', () => {
+      clientIdInput.value = state.clientId;
+      gasUrlInput.value = state.gasUrl;
+      gasKeyInput.value = state.gasKey;
+      updateDirectConnectVisibility();
+      googleLogoutBtn.style.display = state.connected ? 'inline-block' : 'none';
+      applyFontSizes();
+      renderCalendarChoices();
+      settingsModal.classList.add('open');
+    });
+
+    closeSettingsBtn.addEventListener('click', () => {
+      settingsModal.classList.remove('open');
+    });
+
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) {
+        settingsModal.classList.remove('open');
+      }
+    });
+
+    closeDayDetailBtn.addEventListener('click', () => {
+      dayDetailModal.classList.remove('open');
+    });
+
+    dayDetailNewBtn.addEventListener('click', () => {
+      const d = detailDate || (() => { const t = new Date(); return { year: t.getFullYear(), month0: t.getMonth(), day: t.getDate() }; })();
+      openNewEventEditor(d.year, d.month0, d.day);
+    });
+
+    dayDetailModal.addEventListener('click', (e) => {
+      if (e.target === dayDetailModal) {
+        dayDetailModal.classList.remove('open');
+      }
+    });
+
+    closeEventEditorBtn.addEventListener('click', closeEventEditor);
+    eventEditorModal.addEventListener('click', (e) => {
+      if (e.target === eventEditorModal) closeEventEditor();
+    });
+    editorAllDayInput.addEventListener('change', syncEditorAllDay);
+    editorSaveBtn.addEventListener('click', saveEventEditor);
+    editorDeleteBtn.addEventListener('click', deleteEventEditor);
+
+    themeDarkBtn.addEventListener('click', () => {
+      state.theme = 'dark';
+      localStorage.setItem(STORAGE_KEYS.theme, 'dark');
+      applyTheme();
+    });
+
+    themeLightBtn.addEventListener('click', () => {
+      state.theme = 'light';
+      localStorage.setItem(STORAGE_KEYS.theme, 'light');
+      applyTheme();
+    });
+
+    // Default Reset Buttons
+    resetThemeBtn.addEventListener('click', () => {
+      state.theme = 'dark';
+      localStorage.setItem(STORAGE_KEYS.theme, 'dark');
+      applyTheme();
+    });
+
+    resetNormalFontBtn.addEventListener('click', () => {
+      state.fontSizes.normalDate = DEFAULT_FONTS.normalDate;
+      state.fontSizes.normalEvent = DEFAULT_FONTS.normalEvent;
+      saveFontSizes();
+    });
+
+    resetSchedFontBtn.addEventListener('click', () => {
+      state.fontSizes.schedDate = DEFAULT_FONTS.schedDate;
+      state.fontSizes.schedEvent = DEFAULT_FONTS.schedEvent;
+      saveFontSizes();
+    });
+
+    resetCalendarsBtn.addEventListener('click', () => {
+      const primary = state.calendars.find((c) => c.primary) || state.calendars[0];
+      state.normalCalendars = primary ? [primary.id] : [];
+      state.scheduleCalendars = primary ? [primary.id] : [];
+      state.normalCalendarsInitialized = true;
+      state.scheduleCalendarsInitialized = true;
+      localStorage.setItem(STORAGE_KEYS.normalCalendarsInitialized, 'true');
+      localStorage.setItem(STORAGE_KEYS.normalCalendars, JSON.stringify(state.normalCalendars));
+      localStorage.setItem(STORAGE_KEYS.scheduleCalendars, JSON.stringify(state.scheduleCalendars));
+      renderCalendarChoices();
+      dataGeneration++;
+      state.fetchedMonths.clear();
+      state.fetchedAt = {};
+      if (state.connected || useGas()) {
+        refreshEvents(true);
+      } else {
+        updateEventsInDOM();
+      }
+    });
+
+    // Font Size Listeners
+    normalDateSizeInput.addEventListener('input', () => {
+      state.fontSizes.normalDate = Math.max(15, Number(normalDateSizeInput.value));
+      saveFontSizes();
+    });
+    normalEventSizeInput.addEventListener('input', () => {
+      state.fontSizes.normalEvent = Math.max(15, Number(normalEventSizeInput.value));
+      saveFontSizes();
+    });
+    schedDateSizeInput.addEventListener('input', () => {
+      state.fontSizes.schedDate = Math.max(12, Number(schedDateSizeInput.value));
+      saveFontSizes();
+    });
+    schedEventSizeInput.addEventListener('input', () => {
+      state.fontSizes.schedEvent = Math.max(12, Number(schedEventSizeInput.value));
+      saveFontSizes();
+    });
+
+
+    // Google Calendar Integration
+    let dataGeneration = 0; // bumped when selection/logout invalidates in-flight fetches
+    let authGeneration = 0; // bumped when a pending token request must be ignored
+
+    function renderCalendarChoices() {
+      calendarChoicesWrap.innerHTML = '';
+      if (!state.calendars.length) return;
+
+      const header = document.createElement('div');
+      header.className = 'cal-table-header';
+      header.innerHTML = '<span>表示するカレンダー</span><span>通常</span><span>予定</span>';
+      calendarChoicesWrap.appendChild(header);
+
+      const list = document.createElement('div');
+      list.className = 'calendar-list';
+
+      state.calendars.forEach((cal) => {
+        const row = document.createElement('div');
+        row.className = 'cal-check-row';
+
+        const nameWrap = document.createElement('div');
+        nameWrap.className = 'cal-name-wrap';
+
+        const swatch = document.createElement('span');
+        swatch.className = 'cal-swatch';
+        swatch.style.background = cal.backgroundColor || '#3b82f6';
+
+        const name = document.createElement('span');
+        name.className = 'cal-name-text';
+        name.textContent = cal.summary || cal.id;
+
+        nameWrap.appendChild(swatch);
+        nameWrap.appendChild(name);
+
+        const normalCell = document.createElement('label');
+        normalCell.className = 'cal-check-cell';
+        const cbNormal = document.createElement('input');
+        cbNormal.type = 'checkbox';
+        cbNormal.checked = state.normalCalendars.includes(cal.id);
+        cbNormal.addEventListener('change', () => {
+          if (cbNormal.checked) {
+            if (!state.normalCalendars.includes(cal.id)) state.normalCalendars.push(cal.id);
+          } else {
+            state.normalCalendars = state.normalCalendars.filter((id) => id !== cal.id);
+          }
+          state.normalCalendarsInitialized = true;
+          localStorage.setItem(STORAGE_KEYS.normalCalendars, JSON.stringify(state.normalCalendars));
+          localStorage.setItem(STORAGE_KEYS.normalCalendarsInitialized, 'true');
+          dataGeneration++;
+          state.fetchedMonths.clear();
+          state.fetchedAt = {};
+          if (state.connected || useGas()) {
+            refreshEvents(true);
+          } else {
+            updateEventsInDOM();
+          }
+        });
+        normalCell.appendChild(cbNormal);
+
+        const schedCell = document.createElement('label');
+        schedCell.className = 'cal-check-cell';
+        const cbSched = document.createElement('input');
+        cbSched.type = 'checkbox';
+        cbSched.checked = state.scheduleCalendars.includes(cal.id);
+        cbSched.addEventListener('change', () => {
+          if (cbSched.checked) {
+            if (!state.scheduleCalendars.includes(cal.id)) state.scheduleCalendars.push(cal.id);
+          } else {
+            state.scheduleCalendars = state.scheduleCalendars.filter((id) => id !== cal.id);
+          }
+          localStorage.setItem(STORAGE_KEYS.scheduleCalendars, JSON.stringify(state.scheduleCalendars));
+          dataGeneration++;
+          state.fetchedMonths.clear();
+          state.fetchedAt = {};
+          if (state.connected || useGas()) {
+            refreshEvents(true);
+          } else {
+            updateEventsInDOM();
+          }
+        });
+        schedCell.appendChild(cbSched);
+
+        row.appendChild(nameWrap);
+        row.appendChild(normalCell);
+        row.appendChild(schedCell);
+        list.appendChild(row);
+      });
+
+      calendarChoicesWrap.appendChild(list);
+    }
+
+    async function fetchCalendarList() {
+      const items = [];
+      if (useGas()) {
+        const data = await gasRequest('calendars');
+        items.push(...(data.items || []));
+      }
+      let pageToken = '';
+      while (!useGas()) {
+        const url = 'https://www.googleapis.com/calendar/v3/users/me/calendarList?' +
+          new URLSearchParams(pageToken ? { maxResults: '250', pageToken } : { maxResults: '250' });
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${state.accessToken}` }
+        });
+        if (!res.ok) throw new Error('カレンダー一覧の取得に失敗しました');
+        const data = await res.json();
+        items.push(...(data.items || []));
+        pageToken = data.nextPageToken || '';
+        if (!pageToken) break;
+      }
+      state.calendars = items.map((c) => ({
+        id: c.id,
+        summary: c.summaryOverride || c.summary || c.id,
+        backgroundColor: c.backgroundColor || '#3b82f6',
+        primary: !!c.primary,
+        accessRole: c.accessRole || ''
+      }));
+      localStorage.setItem(STORAGE_KEYS.calendarsMeta, JSON.stringify(state.calendars));
+
+      // Auto-select defaults only until the user makes a choice;
+      // an intentionally empty selection must stay empty.
+      const primary = state.calendars.find((c) => c.primary) || state.calendars[0];
+      if (!state.scheduleCalendarsInitialized && state.scheduleCalendars.length === 0 && primary) {
+        state.scheduleCalendars = [primary.id];
+        state.scheduleCalendarsInitialized = true;
+        localStorage.setItem(STORAGE_KEYS.scheduleCalendars, JSON.stringify(state.scheduleCalendars));
+      }
+      if (!state.normalCalendarsInitialized && state.normalCalendars.length === 0) {
+        state.normalCalendars = state.scheduleCalendars.length > 0
+          ? [...state.scheduleCalendars]
+          : (primary ? [primary.id] : []);
+        state.normalCalendarsInitialized = true;
+        localStorage.setItem(STORAGE_KEYS.normalCalendars, JSON.stringify(state.normalCalendars));
+        localStorage.setItem(STORAGE_KEYS.normalCalendarsInitialized, 'true');
+      }
+      renderCalendarChoices();
+    }
+
+    async function fetchMonthEvents(year, month0, quiet) {
+      const calIds = getAllActiveCalendarIds();
+      if ((!useGas() && !state.accessToken) || calIds.length === 0) {
+        return false;
+      }
+      const generation = dataGeneration;
+      const monthKey = `${year}-${pad2(month0 + 1)}`;
+      if (!quiet) syncStatus.textContent = '予定を読み込み中...';
+
+      const monthStart = new Date(year, month0, 1, 0, 0, 0);
+      const monthEnd = new Date(year, month0 + 1, 0, 23, 59, 59);
+      const timeMin = monthStart.toISOString();
+      const timeMax = monthEnd.toISOString();
+      const collected = [];
+      let failures = 0;
+
+      await Promise.all(calIds.map(async (calId) => {
+        const meta = state.calendars.find((c) => c.id === calId);
+        const color = meta ? meta.backgroundColor : '#3b82f6';
+        let pageToken = '';
+        try {
+          do {
+            let data;
+            if (useGas()) {
+              data = await gasRequest('events', { calendarId: calId, timeMin, timeMax });
+              pageToken = '';
+            } else {
+            const params = {
+              timeMin,
+              timeMax,
+              singleEvents: 'true',
+              orderBy: 'startTime',
+              maxResults: '250'
+            };
+            if (pageToken) params.pageToken = pageToken;
+            const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?` +
+              new URLSearchParams(params);
+            const res = await fetch(url, {
+              headers: { Authorization: `Bearer ${state.accessToken}` }
+            });
+            if (res.status === 401) {
+              state.tokenExpiresAt = 0;
+              state.accessToken = null;
+              localStorage.removeItem(STORAGE_KEYS.accessToken);
+              localStorage.removeItem(STORAGE_KEYS.tokenExpiresAt);
+              throw new Error('unauthorized');
+            }
+            if (!res.ok) throw new Error(`http ${res.status}`);
+            data = await res.json();
+            pageToken = data.nextPageToken || '';
+            }
+            (data.items || []).forEach((ev) => {
+              if (ev.status === 'cancelled') return;
+              const selfAttendee = (ev.attendees || []).find((a) => a.self);
+              if (selfAttendee && selfAttendee.responseStatus === 'declined') return;
+              const startRaw = ev.start && (ev.start.date || ev.start.dateTime);
+              const endRaw = ev.end && (ev.end.date || ev.end.dateTime);
+              if (!startRaw) return;
+
+              const isAllDay = !!ev.start.date;
+              const startDt = new Date(isAllDay ? startRaw + 'T00:00:00' : startRaw);
+              let endDt = endRaw ? new Date(isAllDay ? endRaw + 'T00:00:00' : endRaw) : new Date(startDt);
+              if (isAllDay) {
+                endDt = new Date(endDt.getTime() - 86400000);
+              } else if (
+                endDt.getHours() === 0 &&
+                endDt.getMinutes() === 0 &&
+                endDt.getSeconds() === 0 &&
+                endDt > startDt
+              ) {
+                endDt = new Date(endDt.getTime() - 86400000);
+              }
+              if (endDt < startDt) endDt = new Date(startDt);
+
+              const fullStartYear = startDt.getFullYear();
+              const fullStartMonth = startDt.getMonth();
+              const fullStartDay = startDt.getDate();
+              const fullEndYear = endDt.getFullYear();
+              const fullEndMonth = endDt.getMonth();
+              const fullEndDay = endDt.getDate();
+              const isMultiDay =
+                fullStartYear !== fullEndYear ||
+                fullStartMonth !== fullEndMonth ||
+                fullStartDay !== fullEndDay;
+              const startMinutes = isAllDay ? -1 : startDt.getHours() * 60 + startDt.getMinutes();
+              const endMinutes = isAllDay ? -1 : endDt.getHours() * 60 + endDt.getMinutes();
+
+              const evId = ev.id || `${ev.summary || ''}_${startRaw}`;
+              const eventKey = `${calId}::${evId}::${startRaw}`;
+
+              const cur = new Date(Math.max(startDt.getTime(), monthStart.getTime()));
+              cur.setHours(0, 0, 0, 0);
+              const last = new Date(Math.min(endDt.getTime(), monthEnd.getTime()));
+              last.setHours(0, 0, 0, 0);
+
+              while (cur <= last) {
+                if (cur.getFullYear() === year && cur.getMonth() === month0) {
+                  collected.push({
+                    calId,
+                    eventId: ev.id || '',
+                    recurringEventId: ev.recurringEventId || '',
+                    startRaw,
+                    endRaw: endRaw || startRaw,
+                    eventKey,
+                    date: `${year}-${pad2(month0 + 1)}-${pad2(cur.getDate())}`,
+                    day: cur.getDate(),
+                    title: ev.summary || '(タイトルなし)',
+                    color,
+                    startMinutes,
+                    endMinutes,
+                    isAllDay,
+                    isMultiDay,
+                    fullStartYear,
+                    fullStartMonth,
+                    fullStartDay,
+                    fullEndYear,
+                    fullEndMonth,
+                    fullEndDay
+                  });
+                }
+                cur.setDate(cur.getDate() + 1);
+              }
+            });
+          } while (pageToken);
+        } catch (err) {
+          failures++;
+        }
+      }));
+
+      // Selection changed or logged out while fetching: discard stale results.
+      if (generation !== dataGeneration) return false;
+      // Any failure keeps the previously displayed month instead of blanking it.
+      if (failures > 0) {
+        if (!quiet) syncStatus.textContent = '予定の取得に失敗しました';
+        return false;
+      }
+      collected.sort((a, b) => a.date.localeCompare(b.date) ||
+        (a.startMinutes - b.startMinutes) || a.title.localeCompare(b.title));
+      state.eventsByMonth[monthKey] = collected;
+      state.fetchedMonths.add(monthKey);
+      state.fetchedAt[monthKey] = Date.now();
+      persistEventsCache();
+      return true;
+    }
+
+    const fetchingMonths = new Set();
+    async function ensureMonthFetched(year, month0) {
+      if (!useGas() && !state.accessToken) return;
+      const monthKey = `${year}-${pad2(month0 + 1)}`;
+      if (fetchingMonths.has(monthKey)) return;
+      const fresh = state.fetchedMonths.has(monthKey) &&
+        Date.now() - (state.fetchedAt[monthKey] || 0) < 5 * 60 * 1000;
+      if (fresh) return;
+      fetchingMonths.add(monthKey);
+      try {
+        const ok = await fetchMonthEvents(year, month0, true);
+        if (ok) updateEventsInDOM();
+      } finally {
+        fetchingMonths.delete(monthKey);
+      }
+    }
+
+    // --- トークン管理と自動更新 ---
+    // Silent refresh uses the read-only scope until the user has consented
+    // to the write scope once; requesting an unconsented scope silently
+    // fails and would break auto-refresh entirely.
+    const READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+    const FULL_SCOPE = READONLY_SCOPE + ' https://www.googleapis.com/auth/calendar.events';
+    const tokenClients = {};
+    let tokenWaiters = [];
+    let pendingAuthGeneration = -1;
+
+    function currentScope() {
+      return localStorage.getItem(STORAGE_KEYS.scopeVersion) === 'events-v1'
+        ? FULL_SCOPE : READONLY_SCOPE;
+    }
+
+    function getTokenClient(scope) {
+      if (!window.google || !google.accounts || !google.accounts.oauth2) return null;
+      const useScope = scope || currentScope();
+      const cacheKey = state.clientId + '|' + useScope;
+      if (!tokenClients[cacheKey]) {
+        const clientIdAtInit = state.clientId;
+        tokenClients[cacheKey] = google.accounts.oauth2.initTokenClient({
+          client_id: state.clientId,
+          scope: useScope,
+          callback: (resp) => {
+            // Ignore late callbacks after logout or a client ID change.
+            if (pendingAuthGeneration !== authGeneration || clientIdAtInit !== state.clientId) return;
+            pendingAuthGeneration = -1;
+            const waiters = tokenWaiters;
+            tokenWaiters = [];
+            if (resp.error) {
+              waiters.forEach((w) => w.reject(new Error(resp.error)));
+              return;
+            }
+            state.accessToken = resp.access_token;
+            state.tokenExpiresAt = Date.now() + (resp.expires_in || 3600) * 1000;
+            try {
+              localStorage.setItem(STORAGE_KEYS.accessToken, state.accessToken);
+              localStorage.setItem(STORAGE_KEYS.tokenExpiresAt, String(state.tokenExpiresAt));
+            } catch (e) { /* best effort */ }
+            state.connected = true;
+            localStorage.setItem(STORAGE_KEYS.connected, 'true');
+            googleLogoutBtn.style.display = 'inline-block';
+            waiters.forEach((w) => w.resolve());
+          },
+          error_callback: (err) => {
+            if (pendingAuthGeneration !== authGeneration || clientIdAtInit !== state.clientId) return;
+            pendingAuthGeneration = -1;
+            const waiters = tokenWaiters;
+            tokenWaiters = [];
+            waiters.forEach((w) => w.reject(err));
+          }
+        });
+      }
+      return tokenClients[cacheKey];
+    }
+
+    function invalidatePendingToken(reason) {
+      authGeneration++;
+      pendingAuthGeneration = -1;
+      const waiters = tokenWaiters;
+      tokenWaiters = [];
+      waiters.forEach((w) => w.reject(new Error(reason)));
+    }
+
+    function requestToken(prompt, timeoutMs, scope) {
+      return new Promise((resolve, reject) => {
+        const tc = getTokenClient(scope);
+        if (!tc) {
+          reject(new Error('Google認証ライブラリの読み込み中です。数秒後に再度お試しください。'));
+          return;
+        }
+        const first = tokenWaiters.length === 0;
+        tokenWaiters.push({ resolve, reject });
+        if (first) {
+          pendingAuthGeneration = authGeneration;
+          if (timeoutMs) {
+            // Silent requests must not hang forever (it would stall auto-refresh).
+            // A late callback still stores the token; only the waiters time out.
+            setTimeout(() => {
+              if (pendingAuthGeneration === authGeneration && tokenWaiters.length > 0) {
+                const waiters = tokenWaiters;
+                tokenWaiters = [];
+                waiters.forEach((w) => w.reject(new Error('token request timed out')));
+              }
+            }, timeoutMs);
+          }
+          try {
+            tc.requestAccessToken({ prompt });
+          } catch (e) {
+            pendingAuthGeneration = -1;
+            tokenWaiters = [];
+            reject(e);
+          }
+        }
+      });
+    }
+
+    async function ensureFreshToken() {
+      if (state.accessToken && state.tokenExpiresAt - Date.now() > 5 * 60 * 1000) return true;
+      try {
+        await requestToken('', 15000);
+        return true;
+      } catch (e) {
+        return !!(state.accessToken && state.tokenExpiresAt - Date.now() > 30 * 1000);
+      }
+    }
+
+    let refreshing = false;
+    let pendingForceRefresh = false;
+    let lastRefreshAt = 0;
+
+    async function refreshEvents(force) {
+      if (refreshing) {
+        // A forced refresh requested mid-flight (e.g. selection change) runs after.
+        if (force) pendingForceRefresh = true;
+        return;
+      }
+      if (!useGas() && (!state.clientId || !state.connected)) return;
+      if (!force && Date.now() - lastRefreshAt < 60 * 1000) return;
+      refreshing = true;
+      const generation = dataGeneration;
+      try {
+        const ok = useGas() ? true : await ensureFreshToken();
+        if ((!useGas() && !state.connected) || generation !== dataGeneration) return;
+        if (!ok) {
+          syncStatus.textContent = '自動更新が止まっています。設定の「Google連携 / 更新」を押してください';
+          googleStatusText.textContent = '自動で再認証できませんでした。「Google連携 / 更新」を押してください。';
+          return;
+        }
+        if (getAllActiveCalendarIds().length === 0) {
+          lastRefreshAt = Date.now();
+          syncStatus.textContent = '表示するカレンダーが選択されていません';
+          updateEventsInDOM();
+          return;
+        }
+        const targets = [
+          new Date(state.activeYear, state.activeMonth - 1, 1),
+          new Date(state.activeYear, state.activeMonth, 1),
+          new Date(state.activeYear, state.activeMonth + 1, 1)
+        ];
+        const results = await Promise.all(
+          targets.map((dt) => fetchMonthEvents(dt.getFullYear(), dt.getMonth(), true))
+        );
+        const allOk = results.every(Boolean);
+        if ((!useGas() && !state.connected) || generation !== dataGeneration) return;
+        updateEventsInDOM();
+        if (allOk) {
+          lastRefreshAt = Date.now();
+          const now = new Date();
+          localStorage.setItem(STORAGE_KEYS.lastUpdated, String(now.getTime()));
+          syncStatus.textContent = `最終更新 ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+          if (useGas()) gasStatusText.textContent = 'GAS中継で接続しています。';
+        } else {
+          syncStatus.textContent = '予定の取得に失敗しました（表示中の予定はそのままです）';
+        }
+      } finally {
+        refreshing = false;
+        if (pendingForceRefresh) {
+          pendingForceRefresh = false;
+          refreshEvents(true);
+        }
+      }
+    }
+
+    let lastKnownDateKey = (() => {
+      const d = new Date();
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    })();
+    function checkDayRollover() {
+      const now = new Date();
+      const key = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+      if (key === lastKnownDateKey) return;
+      lastKnownDateKey = key;
+      // Re-anchor month offsets to the new current month, keeping the viewed month.
+      const diff = (state.activeYear - now.getFullYear()) * 12 + (state.activeMonth - now.getMonth());
+      state.activeMonthOffset = diff;
+      state.monthOffsets = [];
+      for (let o = diff - 3; o <= diff + 6; o++) state.monthOffsets.push(o);
+      renderFull();
+    }
+
+    setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        checkDayRollover();
+        refreshEvents(false);
+      }
+    }, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkDayRollover();
+        // Returning to the app always starts from today's month,
+        // even if it was left scrolled to another month.
+        // (Skip while a modal is open so editing is not disturbed.)
+        if (document.querySelector('.modal-backdrop.open')) {
+          refreshEvents(false);
+        } else {
+          goToday(true);
+        }
+      }
+    });
+    window.addEventListener('focus', () => {
+      checkDayRollover();
+      refreshEvents(false);
+    });
+
+    async function autoConnect() {
+      updateDirectConnectVisibility();
+      if (useGas()) {
+        try {
+          await fetchCalendarList();
+          state.connected = true;
+          localStorage.setItem(STORAGE_KEYS.connected, 'true');
+          gasStatusText.textContent = 'GAS中継で接続しています。';
+        } catch (e) {
+          gasStatusText.textContent = 'GAS中継に接続できませんでした。URLと合言葉を確認してください。';
+        }
+        await refreshEvents(true);
+        return;
+      }
+      if (!state.clientId || !state.connected) return;
+      for (let i = 0; i < 50 && !(window.google && google.accounts && google.accounts.oauth2); i++) {
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      if (!(window.google && google.accounts && google.accounts.oauth2)) return;
+      if (state.accessToken && state.tokenExpiresAt - Date.now() > 60 * 1000) {
+        googleStatusText.textContent = 'Googleカレンダーと連携しました。';
+      } else {
+        try {
+          await requestToken('', 15000);
+          googleStatusText.textContent = 'Googleカレンダーと連携しました。';
+        } catch (e) {
+          if (e && e.message === 'logged out') return;
+          syncStatus.textContent = '未連携です。この表示をタップすると連携できます';
+          googleStatusText.textContent = '自動連携できませんでした。「Google連携 / 更新」を押してください。';
+          return;
+        }
+      }
+      try {
+        await fetchCalendarList();
+      } catch (e) {
+        googleStatusText.textContent = 'カレンダー一覧の取得に失敗しました（前回の設定で表示します）。';
+      }
+      await refreshEvents(true);
+    }
+
+    syncStatus.style.cursor = 'pointer';
+    syncStatus.addEventListener('click', async () => {
+      if (useGas()) { refreshEvents(true); return; }
+      if (!state.clientId || !state.connected) return;
+      if (state.accessToken && state.tokenExpiresAt - Date.now() > 5 * 60 * 1000) return;
+      try {
+        await requestToken('consent', undefined, currentScope());
+        googleStatusText.textContent = 'Googleカレンダーと連携しました。';
+        try { await fetchCalendarList(); } catch (e) { /* keep previous settings */ }
+        await refreshEvents(true);
+      } catch (e) {
+        if (e && e.message === 'logged out') return;
+        syncStatus.textContent = '連携できませんでした。設定の「Google連携 / 更新」を押してください';
+      }
+    });
+
+    gasConnectBtn.addEventListener('click', async () => {
+      const url = gasUrlInput.value.trim();
+      const key = gasKeyInput.value.trim();
+      if (!url || !key) {
+        gasStatusText.textContent = '中継URLと合言葉を入力してください。';
+        return;
+      }
+      state.gasUrl = url;
+      state.gasKey = key;
+      localStorage.setItem(STORAGE_KEYS.gasUrl, url);
+      localStorage.setItem(STORAGE_KEYS.gasKey, key);
+      gasStatusText.textContent = '接続中...';
+      try {
+        await fetchCalendarList();
+        state.connected = true;
+        localStorage.setItem(STORAGE_KEYS.connected, 'true');
+        state.fetchedMonths.clear();
+        state.fetchedAt = {};
+        gasStatusText.textContent = 'GAS中継で接続しました。再連携は不要です。';
+        updateDirectConnectVisibility();
+        await refreshEvents(true);
+      } catch (e) {
+        gasStatusText.textContent = '接続できませんでした。URLと合言葉、デプロイ設定を確認してください。';
+      }
+    });
+
+    googleConnectBtn.addEventListener('click', async () => {
+      const cid = clientIdInput.value.trim();
+      if (!cid) {
+        googleStatusText.textContent = 'クライアントIDを入力してください。';
+        return;
+      }
+      if (cid !== state.clientId) {
+        invalidatePendingToken('client id changed');
+        dataGeneration++;
+        state.accessToken = null;
+        state.tokenExpiresAt = 0;
+        localStorage.removeItem(STORAGE_KEYS.accessToken);
+        localStorage.removeItem(STORAGE_KEYS.tokenExpiresAt);
+      }
+      state.clientId = cid;
+      localStorage.setItem(STORAGE_KEYS.clientId, cid);
+
+      if (!window.google || !google.accounts || !google.accounts.oauth2) {
+        googleStatusText.textContent = 'Google認証ライブラリの読み込み中です。数秒後に再度お試しください。';
+        return;
+      }
+
+      try {
+        try {
+          await requestToken(state.connected ? '' : 'consent', undefined, FULL_SCOPE);
+        } catch (e) {
+          await requestToken('consent', undefined, FULL_SCOPE);
+        }
+        googleStatusText.textContent = 'Googleカレンダーと連携しました。';
+        localStorage.setItem(STORAGE_KEYS.scopeVersion, 'events-v1');
+        state.fetchedMonths.clear();
+        state.fetchedAt = {};
+        try {
+          await fetchCalendarList();
+        } catch (e) {
+          googleStatusText.textContent = 'カレンダー一覧の取得に失敗しました（前回の設定で表示します）。';
+        }
+        await refreshEvents(true);
+      } catch (e) {
+        if (e && e.message === 'logged out') return;
+        googleStatusText.textContent = '認証がキャンセルまたは失敗しました。';
+      }
+    });
+
+    googleLogoutBtn.addEventListener('click', () => {
+      invalidatePendingToken('logged out');
+      dataGeneration++;
+      if (state.accessToken && window.google && google.accounts && google.accounts.oauth2) {
+        google.accounts.oauth2.revoke(state.accessToken);
+      }
+      state.accessToken = null;
+      state.tokenExpiresAt = 0;
+      localStorage.removeItem(STORAGE_KEYS.accessToken);
+      localStorage.removeItem(STORAGE_KEYS.tokenExpiresAt);
+      state.connected = false;
+      localStorage.setItem(STORAGE_KEYS.connected, 'false');
+      state.eventsByMonth = {};
+      localStorage.removeItem(STORAGE_KEYS.eventsCache);
+      localStorage.removeItem(STORAGE_KEYS.lastUpdated);
+      state.fetchedMonths.clear();
+      state.fetchedAt = {};
+      googleLogoutBtn.style.display = 'none';
+      googleStatusText.textContent = '連携を解除しました。';
+      syncStatus.textContent = '';
+      updateEventsInDOM();
+    });
+
+    if ('serviceWorker' in navigator) {
+      const hadController = !!navigator.serviceWorker.controller;
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !swReloading) {
+          swReloading = true;
+          location.reload();
+        }
+      });
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .then((reg) => reg.update())
+          .catch(() => {});
+      });
+    }
+
+    renderFull();
+    if (Object.keys(state.eventsByMonth).length > 0) {
+      const last = Number(localStorage.getItem(STORAGE_KEYS.lastUpdated) || 0);
+      if (last > 0) {
+        const d = new Date(last);
+        syncStatus.textContent = `前回の予定を表示中（最終更新 ${pad2(d.getHours())}:${pad2(d.getMinutes())}）`;
+      }
+    }
+    autoConnect();
+  </script>
+</body>
+</html>
