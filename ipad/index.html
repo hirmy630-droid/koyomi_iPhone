@@ -321,6 +321,27 @@
       font-weight: 600;
       margin-bottom: 6px;
     }
+    .month-title-bar, .sched-month-separator { cursor: pointer; }
+    .month-picker-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 55dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .month-picker-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 13px 8px;
+      font-size: 17px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .month-picker-item.is-current { color: var(--accent); font-weight: 700; }
+    .month-picker-item.is-active { background: var(--today-bg); }
+    .month-picker-note { font-size: 13px; color: var(--text-sub); }
     .agenda-empty {
       font-size: var(--normal-event-size);
       color: var(--text-muted);
@@ -1165,6 +1186,17 @@
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
         </svg>
       </button>
+    </div>
+  </div>
+
+  <!-- Month Picker Modal -->
+  <div class="modal-backdrop" id="monthPickerModal">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="月を選ぶ">
+      <div class="modal-header">
+        <h2 class="modal-title">月を選ぶ</h2>
+        <button class="close-btn" id="closeMonthPickerBtn" type="button">閉じる</button>
+      </div>
+      <ul class="month-picker-list" id="monthPickerList"></ul>
     </div>
   </div>
 
@@ -2911,6 +2943,88 @@
         buildVerticalMonthsView();
       }
     }
+
+    function jumpToMonthOffset(offset) {
+      const { year, month0 } = getMonthByOffset(offset);
+      state.activeYear = year;
+      state.activeMonth = month0;
+      state.activeMonthOffset = offset;
+      if (!state.monthOffsets.includes(offset)) {
+        state.monthOffsets = [];
+        for (let o = offset - 3; o <= offset + 6; o++) state.monthOffsets.push(o);
+        renderFull();
+        ensureMonthFetched(year, month0);
+        refreshEvents(true);
+        return;
+      }
+      if (state.viewMode === 'schedule') {
+        const wrap = document.getElementById('scheduleGridWrap');
+        const target = document.querySelector(
+          `#scheduleGrid .sched-month-block[data-offset="${offset}"]`);
+        if (wrap && target) {
+          wrap.scrollTo?.({ top: target.offsetTop, behavior: 'smooth' });
+        } else {
+          renderFull();
+        }
+      } else {
+        const scrollWrap = document.getElementById('verticalMonthsScroll');
+        const target = scrollWrap &&
+          scrollWrap.querySelector(`.month-section[data-offset="${offset}"]`);
+        if (scrollWrap && target) {
+          scrollWrap.scrollTo?.({ top: target.offsetTop, behavior: 'smooth' });
+        } else {
+          renderFull();
+        }
+      }
+      ensureMonthFetched(year, month0);
+      refreshEvents(false);
+    }
+
+    const monthPickerModal = document.getElementById('monthPickerModal');
+    const monthPickerList = document.getElementById('monthPickerList');
+    function openMonthPicker() {
+      monthPickerList.innerHTML = '';
+      let activeItem = null;
+      for (let offset = -12; offset <= 24; offset++) {
+        const { year, month0 } = getMonthByOffset(offset);
+        const li = document.createElement('li');
+        li.className = 'month-picker-item' +
+          (offset === 0 ? ' is-current' : '') +
+          (offset === state.activeMonthOffset ? ' is-active' : '');
+        const label = document.createElement('span');
+        label.textContent = `${year}年${month0 + 1}月`;
+        li.appendChild(label);
+        if (offset === 0) {
+          const note = document.createElement('span');
+          note.className = 'month-picker-note';
+          note.textContent = '今月';
+          li.appendChild(note);
+        }
+        li.addEventListener('click', () => {
+          monthPickerModal.classList.remove('open');
+          jumpToMonthOffset(offset);
+        });
+        if (offset === state.activeMonthOffset) activeItem = li;
+        monthPickerList.appendChild(li);
+      }
+      monthPickerModal.classList.add('open');
+      if (activeItem) {
+        monthPickerList.scrollTop =
+          activeItem.offsetTop - monthPickerList.clientHeight / 2;
+      }
+    }
+    document.getElementById('closeMonthPickerBtn').addEventListener('click', () => {
+      monthPickerModal.classList.remove('open');
+    });
+    monthPickerModal.addEventListener('click', (e) => {
+      if (e.target === monthPickerModal) monthPickerModal.classList.remove('open');
+    });
+    // Tapping the year-month title (both views) opens the month list
+    flipStage.addEventListener('click', (e) => {
+      if (e.target.closest('.month-title-bar, .sched-month-separator')) {
+        openMonthPicker();
+      }
+    });
 
     function goToday(instant) {
       cancelPendingDetail();
