@@ -147,7 +147,6 @@
       min-height: 0;
       width: 100%;
       overflow: hidden;
-      perspective: 1200px;
     }
 
     .flip-inner {
@@ -157,18 +156,33 @@
       min-height: 0;
       width: 100%;
       overflow: hidden;
-      transform-style: preserve-3d;
-      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+      will-change: transform, opacity;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+
+    .flip-inner.dragging,
+    .flip-inner.no-transition {
+      transition: none;
     }
 
     .flip-inner.flip-out-left {
-      transform: rotateY(-18deg) translateX(-28px);
-      opacity: 0.25;
+      transform: translate3d(-64px, 0, 0);
+      opacity: 0.12;
     }
 
     .flip-inner.flip-out-right {
-      transform: rotateY(18deg) translateX(28px);
-      opacity: 0.25;
+      transform: translate3d(64px, 0, 0);
+      opacity: 0.12;
+    }
+
+    .flip-inner.flip-in-from-left {
+      transform: translate3d(-64px, 0, 0);
+      opacity: 0.12;
+    }
+
+    .flip-inner.flip-in-from-right {
+      transform: translate3d(64px, 0, 0);
+      opacity: 0.12;
     }
 
     .calendar-container {
@@ -182,6 +196,7 @@
 
     /* Seamless Vertical Scroll Container (Normal View) */
     .vertical-months-scroll {
+      touch-action: pan-y;
       position: relative;
       flex: 1;
       min-height: 0;
@@ -390,6 +405,7 @@
     }
 
     .schedule-grid-wrap {
+      touch-action: pan-y;
       position: relative;
       z-index: 1;
       height: 100%;
@@ -2574,16 +2590,33 @@
       flipping = true;
       const nextMode = state.viewMode === 'schedule' ? 'single' : 'schedule';
       const outClass = direction === 'left' ? 'flip-out-left' : 'flip-out-right';
+      const inClass = direction === 'left' ? 'flip-in-from-right' : 'flip-in-from-left';
+      flipInner.classList.remove('dragging');
+      flipInner.style.transform = '';
+      flipInner.style.opacity = '';
       flipInner.classList.add(outClass);
 
       setTimeout(() => {
         state.viewMode = nextMode;
         localStorage.setItem(STORAGE_KEYS.viewMode, state.viewMode);
         renderFull();
+        // Place the new view offset without animation, then slide it in.
+        flipInner.classList.add('no-transition', inClass);
         flipInner.classList.remove(outClass);
-        flipping = false;
-        refreshEvents(true);
-      }, 170);
+        void flipInner.offsetWidth;
+        flipInner.classList.remove('no-transition', inClass);
+        setTimeout(() => {
+          flipping = false;
+          // Data is already on screen; only refresh if it is stale.
+          refreshEvents(false);
+        }, 300);
+      }, 180);
+    }
+
+    function clearDragOffset() {
+      flipInner.classList.remove('dragging');
+      flipInner.style.transform = '';
+      flipInner.style.opacity = '';
     }
 
     // Touch Gesture Handling: Lock vertical scroll so horizontal flip never misfires
@@ -2591,6 +2624,7 @@
     let touchStartY = 0;
     let touchId = null;
     let isVerticalScroll = false;
+    let isHorizontalDrag = false;
     let lastTapTime = 0;
     let suppressClickUntil = 0;
 
@@ -2603,6 +2637,7 @@
       touchStartX = e.touches[0].clientX;
       touchStartY = e.touches[0].clientY;
       isVerticalScroll = false;
+      isHorizontalDrag = false;
     }, { passive: true });
 
     flipStage.addEventListener('touchmove', (e) => {
@@ -2610,14 +2645,26 @@
       if (e.touches[0].identifier !== touchId) return;
       const dx = e.touches[0].clientX - touchStartX;
       const dy = e.touches[0].clientY - touchStartY;
-      if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
+      if (!isHorizontalDrag && Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
         isVerticalScroll = true;
+        return;
+      }
+      // Finger-following drag once the gesture is clearly horizontal.
+      if (!isVerticalScroll && !flipping && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+        isHorizontalDrag = true;
+      }
+      if (isHorizontalDrag) {
+        flipInner.classList.add('dragging');
+        flipInner.style.transform = `translate3d(${dx * 0.55}px, 0, 0)`;
+        flipInner.style.opacity = String(1 - Math.min(Math.abs(dx) / 700, 0.4));
       }
     }, { passive: true });
 
     flipStage.addEventListener('touchcancel', () => {
       touchId = null;
       isVerticalScroll = false;
+      isHorizontalDrag = false;
+      clearDragOffset();
     }, { passive: true });
 
     // A swipe that flips the view must not also click the pill under the finger
@@ -2665,6 +2712,8 @@
       const dx = e.changedTouches[0].clientX - touchStartX;
       const dy = e.changedTouches[0].clientY - touchStartY;
 
+      const wasDragging = isHorizontalDrag;
+      isHorizontalDrag = false;
       // Clear horizontal flip only when not vertically scrolling
       if (!isVerticalScroll && Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 2.0) {
         suppressClickUntil = Date.now() + 500;
@@ -2672,6 +2721,7 @@
         lastTapTime = 0;
         return;
       }
+      if (wasDragging) clearDragOffset(); // spring back
 
       // Double tap returns to Today (and cancels the pending detail open)
       if (!isVerticalScroll && Math.abs(dx) < 12 && Math.abs(dy) < 12) {
