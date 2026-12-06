@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#121212"/>
+  <rect x="41" y="41" width="430" height="430" rx="102" fill="#1c1c1e" stroke="#3a3a3e" stroke-width="4"/>
+  <path d="M41 143C41 86.667 86.667 41 143 41H369C425.333 41 471 86.667 471 143V174H41V143Z" fill="#d93025"/>
+  <rect x="142" y="26" width="23" height="61" rx="11.5" fill="#ebebf0"/>
+  <rect x="347" y="26" width="23" height="61" rx="11.5" fill="#ebebf0"/>
+  <!-- Row 1 -->
+  <circle cx="113" cy="230" r="21" fill="#e63946"/>
+  <circle cx="208" cy="230" r="21" fill="#d2d2d7"/>
+  <circle cx="304" cy="230" r="21" fill="#d2d2d7"/>
+  <circle cx="399" cy="230" r="21" fill="#4285f4"/>
+  <!-- Row 2 -->
+  <circle cx="113" cy="316" r="21" fill="#e63946"/>
+  <circle cx="208" cy="316" r="33" fill="none" stroke="#ffffff" stroke-width="8"/>
+  <circle cx="208" cy="316" r="21" fill="#ffffff"/>
+  <circle cx="304" cy="316" r="21" fill="#d2d2d7"/>
+  <circle cx="399" cy="316" r="21" fill="#4285f4"/>
+  <!-- Row 3 -->
+  <circle cx="113" cy="402" r="21" fill="#e63946"/>
+  <circle cx="208" cy="402" r="21" fill="#d2d2d7"/>
+  <circle cx="304" cy="402" r="21" fill="#d2d2d7"/>
+  <circle cx="399" cy="402" r="21" fill="#4285f4"/>
+</svg>

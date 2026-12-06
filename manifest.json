@@ -1,28 +1,22 @@
 {
-  "id": "kirikomi-pwa-v20260930112248",
-  "name": "切込寸法計算",
-  "short_name": "切込",
-  "start_url": "./index.html?v=20260930112248",
+  "name": "シンプルカレンダー",
+  "short_name": "カレンダー",
+  "description": "iPhone向けGoogleカレンダー連動シンプルカレンダー",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#121212",
+  "theme_color": "#121212",
   "icons": [
     {
-      "src": "icon-180.png",
-      "sizes": "180x180",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "icon-192.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "icon-512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
