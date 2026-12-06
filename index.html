@@ -2260,6 +2260,20 @@
             });
             if (!postRes.ok) throw new Error('http ' + postRes.status);
           }
+          let selectionChanged = false;
+          if (!state.scheduleCalendars.includes(targetCalendarId)) {
+            state.scheduleCalendars.push(targetCalendarId);
+            localStorage.setItem(STORAGE_KEYS.scheduleCalendars, JSON.stringify(state.scheduleCalendars));
+            selectionChanged = true;
+          }
+          if (!state.normalCalendars.includes(targetCalendarId)) {
+            state.normalCalendars.push(targetCalendarId);
+            state.normalCalendarsInitialized = true;
+            localStorage.setItem(STORAGE_KEYS.normalCalendars, JSON.stringify(state.normalCalendars));
+            localStorage.setItem(STORAGE_KEYS.normalCalendarsInitialized, 'true');
+            selectionChanged = true;
+          }
+          if (selectionChanged) renderCalendarChoices();
           await afterEventChanged();
           return;
         }
@@ -3084,7 +3098,7 @@
       dataGeneration++;
       state.fetchedMonths.clear();
       state.fetchedAt = {};
-      if (state.connected) {
+      if (state.connected || useGas()) {
         refreshEvents(true);
       } else {
         updateEventsInDOM();
@@ -3161,7 +3175,7 @@
           dataGeneration++;
           state.fetchedMonths.clear();
           state.fetchedAt = {};
-          if (state.connected) {
+          if (state.connected || useGas()) {
             refreshEvents(true);
           } else {
             updateEventsInDOM();
@@ -3184,7 +3198,7 @@
           dataGeneration++;
           state.fetchedMonths.clear();
           state.fetchedAt = {};
-          if (state.connected) {
+          if (state.connected || useGas()) {
             refreshEvents(true);
           } else {
             updateEventsInDOM();
@@ -3264,7 +3278,7 @@
       const collected = [];
       let failures = 0;
 
-      for (const calId of calIds) {
+      await Promise.all(calIds.map(async (calId) => {
         const meta = state.calendars.find((c) => c.id === calId);
         const color = meta ? meta.backgroundColor : '#3b82f6';
         let pageToken = '';
@@ -3375,7 +3389,7 @@
         } catch (err) {
           failures++;
         }
-      }
+      }));
 
       // Selection changed or logged out while fetching: discard stale results.
       if (generation !== dataGeneration) return false;
@@ -3384,6 +3398,8 @@
         if (!quiet) syncStatus.textContent = '予定の取得に失敗しました';
         return false;
       }
+      collected.sort((a, b) => a.date.localeCompare(b.date) ||
+        (a.startMinutes - b.startMinutes) || a.title.localeCompare(b.title));
       state.eventsByMonth[monthKey] = collected;
       state.fetchedMonths.add(monthKey);
       state.fetchedAt[monthKey] = Date.now();
@@ -3538,16 +3554,21 @@
           googleStatusText.textContent = '自動で再認証できませんでした。「Google連携 / 更新」を押してください。';
           return;
         }
+        if (getAllActiveCalendarIds().length === 0) {
+          lastRefreshAt = Date.now();
+          syncStatus.textContent = '表示するカレンダーが選択されていません';
+          updateEventsInDOM();
+          return;
+        }
         const targets = [
           new Date(state.activeYear, state.activeMonth - 1, 1),
           new Date(state.activeYear, state.activeMonth, 1),
           new Date(state.activeYear, state.activeMonth + 1, 1)
         ];
-        let allOk = true;
-        for (const dt of targets) {
-          const ok = await fetchMonthEvents(dt.getFullYear(), dt.getMonth(), true);
-          if (!ok) allOk = false;
-        }
+        const results = await Promise.all(
+          targets.map((dt) => fetchMonthEvents(dt.getFullYear(), dt.getMonth(), true))
+        );
+        const allOk = results.every(Boolean);
         if ((!useGas() && !state.connected) || generation !== dataGeneration) return;
         updateEventsInDOM();
         if (allOk) {
@@ -3555,6 +3576,7 @@
           const now = new Date();
           localStorage.setItem(STORAGE_KEYS.lastUpdated, String(now.getTime()));
           syncStatus.textContent = `最終更新 ${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+          if (useGas()) gasStatusText.textContent = 'GAS中継で接続しています。';
         } else {
           syncStatus.textContent = '予定の取得に失敗しました（表示中の予定はそのままです）';
         }
@@ -3606,6 +3628,8 @@
       if (useGas()) {
         try {
           await fetchCalendarList();
+          state.connected = true;
+          localStorage.setItem(STORAGE_KEYS.connected, 'true');
           gasStatusText.textContent = 'GAS中継で接続しています。';
         } catch (e) {
           gasStatusText.textContent = 'GAS中継に接続できませんでした。URLと合言葉を確認してください。';
