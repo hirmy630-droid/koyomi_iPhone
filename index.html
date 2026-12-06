@@ -125,12 +125,12 @@
       touch-action: manipulation;
       display: flex;
       flex-direction: column;
-      height: 100%;
+      height: calc(100% + var(--viewport-gap, 0px));
       width: 100%;
       max-width: 500px;
       margin: 0 auto;
       padding-top: calc(env(safe-area-inset-top, 20px) + 14px);
-      padding-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.3 + 62px);
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.2 + 58px);
       padding-left: 14px;
       padding-right: 14px;
       overflow-x: hidden;
@@ -140,7 +140,7 @@
       padding-left: 2px;
       padding-right: 2px;
       padding-top: calc(env(safe-area-inset-top, 20px) + 14px);
-      padding-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.3 + 56px);
+      padding-bottom: calc(env(safe-area-inset-bottom, 0px) * 0.2 + 52px);
     }
 
     /* Fixed 1-line Today Header (Left: Year/Wareki, Right: Month/Day/Weekday) */
@@ -705,7 +705,7 @@
       position: fixed;
       left: 0;
       right: 0;
-      bottom: calc(env(safe-area-inset-bottom, 0px) * 0.3 + 6px);
+      bottom: calc(env(safe-area-inset-bottom, 0px) * 0.2 + 4px - var(--viewport-gap, 0px));
       display: flex;
       justify-content: center;
       pointer-events: none;
@@ -1605,6 +1605,21 @@
     const headerLine1 = document.getElementById('headerLine1');
     const headerLine2 = document.getElementById('headerLine2');
     const flipStage = document.getElementById('flipStage');
+    // iOS standalone PWA: layout viewport can be shorter than the screen,
+    // leaving a gap under the dock. Measure and compensate.
+    function updateViewportGap() {
+      const standalone = window.navigator.standalone === true ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+      let gap = 0;
+      if (standalone && window.screen && window.screen.height > window.innerHeight) {
+        gap = window.screen.height - window.innerHeight;
+        if (gap > 120) gap = 0;
+      }
+      document.documentElement.style.setProperty('--viewport-gap', gap + 'px');
+    }
+    updateViewportGap();
+    window.addEventListener('resize', updateViewportGap);
+    window.addEventListener('orientationchange', () => setTimeout(updateViewportGap, 300));
     const flipInner = document.getElementById('flipInner');
     const calendarContainer = document.getElementById('calendarContainer');
     const syncStatus = document.getElementById('syncStatus');
