@@ -1226,7 +1226,70 @@
         grid-template-columns: 1fr 1fr;
         column-gap: 24px;
       }
+      /* Normal view: two months side by side */
+      .app:not(.schedule-mode) .vertical-months-scroll {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 28px;
+        align-content: start;
+      }
+      /* Schedule view: calendar 70% + today/tomorrow panel 30% */
+      .app.schedule-mode {
+        display: grid;
+        grid-template-columns: 7fr 3fr;
+        grid-template-rows: auto 1fr;
+        grid-template-areas: "header header" "main side";
+        column-gap: 16px;
+        max-width: none;
+      }
+      .app.schedule-mode .top-header { grid-area: header; }
+      .app.schedule-mode .flip-stage { grid-area: main; min-width: 0; }
+      .app.schedule-mode .side-panel {
+        grid-area: side;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
+        padding: 12px 14px;
+        margin-bottom: 6px;
+      }
     }
+    .side-panel { display: none; }
+    .side-new-btn {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 12px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .side-day-title { font-size: 17px; font-weight: 700; margin: 10px 0 6px; }
+    .side-day-title:first-of-type { margin-top: 0; }
+    .side-panel-list {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      font-size: 15px;
+    }
+    .side-panel-list .month-picker-item,
+    .side-panel-list .month-event-left,
+    .side-panel-list .agenda-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .side-panel-list .month-event-left { display: flex; align-items: center; min-width: 0; }
+    .side-panel-list .agenda-title { flex: 1; min-width: 0; }
   </style>
 </head>
 <body>
@@ -1243,6 +1306,10 @@
       </div>
     </div>
 
+    <aside class="side-panel" id="sidePanel">
+      <button class="side-new-btn" id="sideNewBtn" type="button">＋ 新規作成</button>
+      <div class="side-panel-list" id="sidePanelList"></div>
+    </aside>
   </div>
 
   <!-- Bottom Pill Dock -->
@@ -3069,6 +3136,7 @@
 
     // Update only the event lists/cells in existing DOM so scroll position is NEVER disturbed
     function updateEventsInDOM() {
+      renderSidePanel();
       const nearActive = (off) => Math.abs(off - state.activeMonthOffset) <= 2;
       if (state.viewMode === 'schedule') {
         const weekRows = document.querySelectorAll('#scheduleGrid .sched-week-row');
@@ -3099,6 +3167,74 @@
       }
     }
 
+    function renderSidePanel() {
+      const list = document.getElementById('sidePanelList');
+      if (!list) return;
+      list.innerHTML = '';
+      const now = new Date();
+      const labels = ['今日', '明日'];
+      for (let d = 0; d < 2; d++) {
+        const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d);
+        const y = date.getFullYear();
+        const m0 = date.getMonth();
+        const dateStr = `${y}-${pad2(m0 + 1)}-${pad2(date.getDate())}`;
+        const head = document.createElement('div');
+        head.className = 'side-day-title';
+        head.textContent = `${labels[d]} ${m0 + 1}/${date.getDate()}`;
+        list.appendChild(head);
+        const items = [];
+        const holiday = getJapaneseHolidays(y)[dateStr];
+        if (holiday) {
+          items.push({ startMinutes: -1, dateLabel: '祝日', title: holiday, isHoliday: true });
+        }
+        getEventsForMode(y, m0, 'schedule')
+          .filter((ev) => ev.date === dateStr)
+          .forEach((ev) => {
+            items.push({
+              startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
+              dateLabel: ev.isAllDay ? '終日' : formatMinutes(ev.startMinutes),
+              title: ev.title, color: ev.color, isHoliday: false, evRef: ev
+            });
+          });
+        items.sort((a, b) => a.startMinutes - b.startMinutes);
+        if (items.length === 0) {
+          const li = document.createElement('div');
+          li.className = 'month-picker-item';
+          li.textContent = '予定はありません';
+          list.appendChild(li);
+        }
+        items.forEach((item) => {
+          const li = document.createElement('div');
+          li.className = 'month-picker-item' + (item.isHoliday ? ' is-holiday-item' : '');
+          const left = document.createElement('span');
+          left.className = 'month-event-left';
+          const dateSpan = document.createElement('span');
+          dateSpan.className = 'agenda-date';
+          dateSpan.textContent = item.dateLabel;
+          left.appendChild(dateSpan);
+          if (!item.isHoliday) {
+            const dot = document.createElement('span');
+            dot.className = 'agenda-dot';
+            dot.style.background = item.color || '#3b82f6';
+            left.appendChild(dot);
+          }
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'agenda-title';
+          titleSpan.textContent = item.title;
+          left.appendChild(titleSpan);
+          li.appendChild(left);
+          if (item.evRef && item.evRef.eventId) {
+            li.addEventListener('click', () => openEventEditor(item.evRef));
+          }
+          list.appendChild(li);
+        });
+      }
+    }
+    document.getElementById('sideNewBtn').addEventListener('click', () => {
+      const now = new Date();
+      openNewEventEditor(now.getFullYear(), now.getMonth(), now.getDate());
+    });
+
     function renderFull() {
       renderTopHeader();
       applyTheme();
@@ -3110,6 +3246,7 @@
       } else {
         buildVerticalMonthsView();
       }
+      renderSidePanel();
     }
 
     const monthPickerModal = document.getElementById('monthPickerModal');
