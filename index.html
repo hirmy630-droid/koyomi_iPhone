@@ -2068,7 +2068,7 @@
         if (!colorsByDate.has(ev.date)) colorsByDate.set(ev.date, []);
         const colors = colorsByDate.get(ev.date);
         const color = ev.color || '#3b82f6';
-        if (!colors.includes(color) && colors.length < 4) colors.push(color);
+        if (colors.length < 1) colors.push('#8e8e93');
       });
       section.querySelectorAll('.day-cell[data-date]').forEach((cell) => {
         const old = cell.querySelector('.day-dots');
