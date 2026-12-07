@@ -3500,6 +3500,18 @@
       if (e.target === eventEditorModal) closeEventEditor();
     });
     editorAllDayInput.addEventListener('change', syncEditorAllDay);
+    // Entering a start time auto-fills the end time one hour later.
+    editorStartTimeInput.addEventListener('change', () => {
+      const m = /^(\d{2}):(\d{2})$/.exec(editorStartTimeInput.value);
+      if (!m) return;
+      const endMin = Number(m[1]) * 60 + Number(m[2]) + 60;
+      editorEndTimeInput.value = `${pad2(Math.floor(endMin / 60) % 24)}:${pad2(endMin % 60)}`;
+      if (editorStartDateInput.value) {
+        editorEndDateInput.value = endMin >= 1440
+          ? shiftDateStr(editorStartDateInput.value, 1)
+          : editorStartDateInput.value;
+      }
+    });
     editorReminderInput.addEventListener('change', () => {
       editorReminderSelect.disabled = !editorReminderInput.checked;
     });
