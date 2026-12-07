@@ -1242,6 +1242,26 @@
     .month-title-bar { font-size: 22px; }
     .weekdays { font-size: 18px; }
     .top-header { padding-top: 0; padding-bottom: 0; }
+    .header-cal-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      flex: 1;
+      min-width: 0;
+      padding: 4px 8px;
+    }
+    .header-cal-chip {
+      border: 1.5px solid;
+      border-radius: 999px;
+      padding: 3px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
+      white-space: nowrap;
+    }
+    .header-cal-chip.off { opacity: 0.35; }
     .sched-month-separator { font-size: 18px; }
     .sched-week-row {
       /* iPad/Mac: fixed minimum is date row + two event lanes */
@@ -1287,6 +1307,7 @@
   <div class="app" id="app">
     <div class="top-header">
       <div class="header-line1" id="headerLine1"></div>
+      <div class="header-cal-chips" id="headerCalChips"></div>
       <div class="header-line2" id="headerLine2"></div>
     </div>
 
@@ -3813,7 +3834,41 @@
     let dataGeneration = 0; // bumped when selection/logout invalidates in-flight fetches
     let authGeneration = 0; // bumped when a pending token request must be ignored
 
+    function renderHeaderCalChips() {
+      const wrap = document.getElementById('headerCalChips');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      state.calendars.forEach((cal) => {
+        const on = state.normalCalendars.includes(cal.id) || state.scheduleCalendars.includes(cal.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'header-cal-chip' + (on ? '' : ' off');
+        btn.textContent = cal.summary || cal.id;
+        const color = cal.backgroundColor || '#3b82f6';
+        btn.style.borderColor = color;
+        if (on) { btn.style.background = color; btn.style.color = '#fff'; }
+        else { btn.style.color = 'inherit'; }
+        btn.addEventListener('click', () => {
+          const turnOn = !on;
+          ['normalCalendars', 'scheduleCalendars'].forEach((key) => {
+            const idx = state[key].indexOf(cal.id);
+            if (turnOn && idx < 0) state[key].push(cal.id);
+            if (!turnOn && idx >= 0) state[key].splice(idx, 1);
+          });
+          state.normalCalendarsInitialized = true;
+          localStorage.setItem(STORAGE_KEYS.normalCalendars, JSON.stringify(state.normalCalendars));
+          localStorage.setItem(STORAGE_KEYS.normalCalendarsInitialized, 'true');
+          localStorage.setItem(STORAGE_KEYS.scheduleCalendars, JSON.stringify(state.scheduleCalendars));
+          renderHeaderCalChips();
+          renderCalendarChoices();
+          updateEventsInDOM();
+          if (state.connected || useGas()) refreshEvents(true);
+        });
+        wrap.appendChild(btn);
+      });
+    }
     function renderCalendarChoices() {
+      renderHeaderCalChips();
       calendarChoicesWrap.innerHTML = '';
       if (!state.calendars.length) return;
 
