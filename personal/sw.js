@@ -1,4 +1,4 @@
-const CACHE_NAME = 'simple-calendar-personal-pwa-20261207-v16';
+const CACHE_NAME = 'simple-calendar-personal-pwa-20261207-v17';
 const ASSETS = [
   './',
   './index.html',
@@ -31,7 +31,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-store' })
       .then((res) => {
         if (res && res.status === 200) {
           const clone = res.clone();
