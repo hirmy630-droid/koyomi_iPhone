@@ -1205,6 +1205,10 @@
     .month-title-bar { font-size: 22px; }
     .weekdays { font-size: 18px; }
     .sched-month-separator { font-size: 18px; }
+    .sched-week-row {
+      /* iPad/Mac: fixed minimum is date row + three event lanes */
+      min-height: calc(var(--sched-date-size) + var(--sched-event-size) * 1.15 * 3 + 9px);
+    }
     .sched-pill {
       padding: 1px 6px;
       margin: 0 2px;
