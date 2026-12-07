@@ -331,11 +331,11 @@
     }
 
     /* Weekend / holiday cell tints */
-    .day-cell.sun:not(.other-month),
+    .day-cell.sun,
     .day-cell.holiday:not(.other-month) {
       background: rgba(239, 68, 68, 0.09);
     }
-    .day-cell.sat:not(.other-month):not(.holiday) {
+    .day-cell.sat:not(.holiday) {
       background: rgba(59, 130, 246, 0.09);
     }
     .sched-bg-col.sun,
@@ -590,6 +590,12 @@
       cursor: default;
     }
 
+    .sched-bg-col.is-empty.sun {
+      background: rgba(239, 68, 68, 0.09);
+    }
+    .sched-bg-col.is-empty.sat {
+      background: rgba(59, 130, 246, 0.09);
+    }
     .sched-bg-col.today {
       background: rgba(59, 130, 246, 0.1);
       box-shadow: inset 0 0 0 1.5px rgba(59, 130, 246, 0.75);
@@ -2074,6 +2080,8 @@
         const numSpan = document.createElement('span');
         numSpan.className = 'day-num';
 
+        if (col === 0) cell.classList.add('sun');
+        if (col === 6) cell.classList.add('sat');
         if (i < firstDay) {
           numSpan.textContent = prevMonthDays - firstDay + 1 + i;
           cell.classList.add('other-month');
@@ -2856,6 +2864,8 @@
           const head = document.createElement('div');
           head.className = 'sched-day-head';
 
+          if (col === 0) bgCol.classList.add('sun');
+          if (col === 6) bgCol.classList.add('sat');
           if (d === null) {
             bgCol.classList.add('is-empty');
             head.classList.add('is-empty');
