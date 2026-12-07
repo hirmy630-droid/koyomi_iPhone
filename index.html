@@ -712,6 +712,25 @@
       z-index: 20;
     }
 
+    .dock-brand {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 20px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.35em;
+      text-indent: 0.35em;
+      color: #6a6a72;
+      pointer-events: none;
+      z-index: 19;
+    }
+
+    body.light .dock-brand {
+      color: #7a7a84;
+    }
+
     .dock {
       pointer-events: auto;
       display: flex;
@@ -1206,6 +1225,7 @@
   </div>
 
   <!-- Bottom Pill Dock -->
+  <div class="dock-brand">KYOWA ROOF</div>
   <div class="dock-wrap">
     <div class="dock">
       <button class="dock-btn" id="todayBtn" type="button">今日</button>
