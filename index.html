@@ -1209,7 +1209,7 @@
   <div class="dock-wrap">
     <div class="dock">
       <button class="dock-btn" id="todayBtn" type="button">今日</button>
-      <button class="dock-btn" id="scheduleBtn" type="button">予定</button>
+      <button class="dock-btn" id="scheduleBtn" type="button">通常</button>
       <button class="dock-btn icon-btn" id="settingsBtn" type="button" aria-label="設定">
         <svg viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="3.2"></circle>
@@ -1841,8 +1841,7 @@
     function applyViewMode() {
       const isSchedule = state.viewMode === 'schedule';
       appEl.classList.toggle('schedule-mode', isSchedule);
-      scheduleBtn.classList.toggle('active', isSchedule);
-      scheduleBtn.textContent = isSchedule ? '通常' : '予定';
+      scheduleBtn.textContent = isSchedule ? '予定' : '通常';
     }
 
     function getAllActiveCalendarIds() {
