@@ -330,6 +330,22 @@
       color: var(--sat);
     }
 
+    /* Weekend / holiday cell tints */
+    .day-cell.sun:not(.other-month),
+    .day-cell.holiday:not(.other-month) {
+      background: rgba(239, 68, 68, 0.09);
+    }
+    .day-cell.sat:not(.other-month):not(.holiday) {
+      background: rgba(59, 130, 246, 0.09);
+    }
+    .sched-bg-col.sun,
+    .sched-bg-col.holiday {
+      background: rgba(239, 68, 68, 0.09);
+    }
+    .sched-bg-col.sat:not(.holiday) {
+      background: rgba(59, 130, 246, 0.09);
+    }
+
     .day-cell.today .day-num {
       background: var(--today-bg);
       box-shadow: inset 0 0 0 1.5px var(--today-border);
@@ -2846,9 +2862,9 @@
           } else {
             const dateKey = `${year}-${pad2(month0 + 1)}-${pad2(d)}`;
             const holidayName = holidays[dateKey] || '';
-            if (col === 0) head.classList.add('sun');
-            if (col === 6) head.classList.add('sat');
-            if (holidayName) head.classList.add('holiday');
+            if (col === 0) { head.classList.add('sun'); bgCol.classList.add('sun'); }
+            if (col === 6) { head.classList.add('sat'); bgCol.classList.add('sat'); }
+            if (holidayName) { head.classList.add('holiday'); bgCol.classList.add('holiday'); }
             if (dateKey === todayKey) {
               bgCol.classList.add('today');
               head.classList.add('today');
