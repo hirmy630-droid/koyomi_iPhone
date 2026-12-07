@@ -1227,6 +1227,53 @@
         column-gap: 24px;
       }
     }
+    /* ===== Side panel: month event list (wide screens, 3:1) ===== */
+    .side-panel { display: none; }
+    @media (min-width: 900px) {
+      .app {
+        display: grid;
+        grid-template-columns: 3fr 1fr;
+        grid-template-rows: auto 1fr;
+        grid-template-areas: "header header" "main side";
+        column-gap: 16px;
+        max-width: none;
+      }
+      .top-header { grid-area: header; }
+      .flip-stage { grid-area: main; min-width: 0; }
+      .side-panel {
+        grid-area: side;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        min-width: 0;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
+        padding: 12px 14px;
+        margin-bottom: 6px;
+      }
+      .side-panel-title { font-size: 18px; font-weight: 700; margin: 0 0 10px; }
+      .side-new-btn {
+        width: 100%;
+        padding: 10px;
+        margin-bottom: 10px;
+        border: none;
+        border-radius: 10px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .side-panel-list {
+        flex: 1;
+        overflow-y: auto;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 15px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1242,6 +1289,12 @@
         <div class="sync-status" id="syncStatus"></div>
       </div>
     </div>
+
+    <aside class="side-panel" id="sidePanel">
+      <h2 class="side-panel-title" id="sidePanelTitle">月の予定</h2>
+      <button class="side-new-btn" id="sideNewBtn" type="button">＋ 新規作成</button>
+      <ul class="side-panel-list" id="sidePanelList"></ul>
+    </aside>
   </div>
 
   <!-- Bottom Pill Dock -->
@@ -3068,6 +3121,7 @@
 
     // Update only the event lists/cells in existing DOM so scroll position is NEVER disturbed
     function updateEventsInDOM() {
+      renderSidePanel();
       const nearActive = (off) => Math.abs(off - state.activeMonthOffset) <= 2;
       if (state.viewMode === 'schedule') {
         const weekRows = document.querySelectorAll('#scheduleGrid .sched-week-row');
@@ -3098,6 +3152,82 @@
       }
     }
 
+    function renderSidePanel() {
+      const list = document.getElementById('sidePanelList');
+      const title = document.getElementById('sidePanelTitle');
+      if (!list || !title) return;
+      const year = state.activeYear;
+      const month0 = state.activeMonth;
+      title.textContent = `${year}年${month0 + 1}月の予定`;
+      list.innerHTML = '';
+      const mode = state.viewMode === 'schedule' ? 'schedule' : 'normal';
+      const holidays = getJapaneseHolidays(year);
+      const monthPrefix = `${year}-${pad2(month0 + 1)}-`;
+      const items = [];
+      Object.keys(holidays).forEach((k) => {
+        if (k.startsWith(monthPrefix)) {
+          items.push({
+            sortDay: parseInt(k.slice(8, 10), 10), sortOrder: 0, startMinutes: -1,
+            dateLabel: `${parseInt(k.slice(8, 10), 10)}日`,
+            title: holidays[k], isHoliday: true
+          });
+        }
+      });
+      const seenKeys = new Set();
+      getEventsForMode(year, month0, mode).forEach((ev) => {
+        const key = ev.eventKey || `${ev.calId}::${ev.date}::${ev.title}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        items.push({
+          sortDay: (ev.fullStartYear === year && ev.fullStartMonth === month0)
+            ? ev.fullStartDay : 1,
+          sortOrder: 1,
+          startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
+          dateLabel: formatNormalEventDate(ev, year, month0),
+          title: ev.title, color: ev.color, isHoliday: false, evRef: ev
+        });
+      });
+      items.sort((a, b) => a.sortDay - b.sortDay ||
+        a.sortOrder - b.sortOrder || a.startMinutes - b.startMinutes);
+      if (items.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'month-picker-item';
+        li.textContent = '予定はありません';
+        list.appendChild(li);
+      }
+      items.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'month-picker-item' + (item.isHoliday ? ' is-holiday-item' : '');
+        const left = document.createElement('span');
+        left.className = 'month-event-left';
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'agenda-date';
+        dateSpan.textContent = item.dateLabel;
+        left.appendChild(dateSpan);
+        if (!item.isHoliday) {
+          const dot = document.createElement('span');
+          dot.className = 'agenda-dot';
+          dot.style.background = item.color || '#3b82f6';
+          left.appendChild(dot);
+        }
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'agenda-title';
+        titleSpan.textContent = item.title;
+        left.appendChild(titleSpan);
+        li.appendChild(left);
+        if (item.evRef && item.evRef.eventId) {
+          li.addEventListener('click', () => openEventEditor(item.evRef));
+        }
+        list.appendChild(li);
+      });
+    }
+    document.getElementById('sideNewBtn').addEventListener('click', () => {
+      const now = new Date();
+      const day = (state.activeYear === now.getFullYear() &&
+        state.activeMonth === now.getMonth()) ? now.getDate() : 1;
+      openNewEventEditor(state.activeYear, state.activeMonth, day);
+    });
+
     function renderFull() {
       renderTopHeader();
       applyTheme();
@@ -3109,6 +3239,7 @@
       } else {
         buildVerticalMonthsView();
       }
+      renderSidePanel();
     }
 
     const monthPickerModal = document.getElementById('monthPickerModal');
