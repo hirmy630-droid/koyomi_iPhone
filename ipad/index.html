@@ -795,9 +795,7 @@
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.55);
-      backdrop-filter: blur(3px);
-      -webkit-backdrop-filter: blur(3px);
+      background: rgba(0, 0, 0, 0.6);
       display: none;
       align-items: flex-end;
       justify-content: center;
@@ -807,28 +805,19 @@
     .modal-backdrop.open {
       display: flex;
     }
-    .modal-backdrop.open .modal-sheet {
-      animation: sheet-in 0.22s ease-out;
-    }
-    @keyframes sheet-in {
-      from { transform: translateY(24px) scale(0.985); opacity: 0.6; }
-      to { transform: translateY(0) scale(1); opacity: 1; }
-    }
 
     .modal-sheet {
       width: 100%;
       max-width: 500px;
       max-height: 86dvh;
-      background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 88%, #ffffff) 0%, var(--surface) 45%, color-mix(in srgb, var(--surface) 92%, #000000) 100%);
+      background: var(--surface);
       color: var(--text);
-      border: 1px solid var(--border);
-      border-bottom: none;
       border-top-left-radius: 20px;
       border-top-right-radius: 20px;
       padding: 18px 18px calc(env(safe-area-inset-bottom, 16px) + 20px);
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 -4px 12px rgba(0, 0, 0, 0.25), 0 -18px 48px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.4);
       font-size: 15px;
     }
 
