@@ -1982,7 +1982,7 @@
 
         const titleSpan = document.createElement('span');
         titleSpan.className = 'agenda-title';
-        titleSpan.textContent = item.title;
+        titleSpan.textContent = (item.evRef && item.evRef.hasReminder ? '🔔' : '') + item.title;
         li.appendChild(titleSpan);
         if (item.evRef && item.evRef.eventId) {
           li.classList.add('clickable');
@@ -2256,7 +2256,7 @@
           bar.style.background = ev.color || '#3b82f6';
           const txt = document.createElement('span');
           txt.className = 'day-detail-title';
-          txt.textContent = ev.title;
+          txt.textContent = (ev.hasReminder ? '🔔' : '') + ev.title;
           const time = document.createElement('span');
           time.className = 'day-detail-time';
           if (ev.isAllDay || typeof ev.startMinutes !== 'number' || ev.startMinutes < 0) {
@@ -2753,6 +2753,7 @@
           startCol,
           endCol,
           title: ev.title,
+          hasReminder: !!ev.hasReminder,
           color: ev.color || '#3b82f6',
           startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
           isHoliday: false,
@@ -2824,7 +2825,7 @@
         }
         pill.style.gridColumn = `${seg.startCol + 1} / ${seg.endCol + 2}`;
         pill.style.gridRow = String(seg.lane + 1);
-        pill.textContent = seg.title;
+        pill.textContent = (seg.hasReminder ? '🔔' : '') + seg.title;
 
         pill.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -3193,7 +3194,7 @@
         }
         const titleSpan = document.createElement('span');
         titleSpan.className = 'agenda-title';
-        titleSpan.textContent = item.title;
+        titleSpan.textContent = (item.evRef && item.evRef.hasReminder ? '🔔' : '') + item.title;
         left.appendChild(titleSpan);
         li.appendChild(left);
         if (item.evRef && item.evRef.eventId) {
@@ -3917,6 +3918,8 @@
                     endMinutes,
                     isAllDay,
                     isMultiDay,
+                    hasReminder: !!(ev.reminders && Array.isArray(ev.reminders.overrides) &&
+                      ev.reminders.overrides.some((o) => o.method === 'popup')),
                     fullStartYear,
                     fullStartMonth,
                     fullStartDay,
