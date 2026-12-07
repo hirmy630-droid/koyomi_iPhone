@@ -1526,7 +1526,8 @@
       gasKey: 'cal_personal_gas_key',
       newEventDefault: 'cal_personal_new_event_default',
       newEventStartTime: 'cal_personal_new_event_start_time',
-      newEventEndTime: 'cal_personal_new_event_end_time'
+      newEventEndTime: 'cal_personal_new_event_end_time',
+      favorites: 'cal_personal_favorites'
     };
 
     const DEFAULT_FONTS = {
@@ -1631,7 +1632,38 @@
       fetchedAt: {}
     };
 
+    // Favorites are kept locally as date+title records (lightweight, no extra fetch).
+    function loadFavorites() {
+      try {
+        const v = JSON.parse(localStorage.getItem(STORAGE_KEYS.favorites) || '[]');
+        return Array.isArray(v) ? v : [];
+      } catch (e) { return []; }
+    }
+    function saveFavorites(list) {
+      try { localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify(list)); } catch (e) {}
+    }
+    function scanFavorites() {
+      const map = {};
+      loadFavorites().forEach((f) => { map[f.eventKey] = f; });
+      Object.keys(state.eventsByMonth).forEach((mk) => {
+        state.eventsByMonth[mk].forEach((ev) => {
+          if (ev.title.startsWith('⭐️') || ev.title.startsWith('⭐')) {
+            if (!map[ev.eventKey]) {
+              map[ev.eventKey] = {
+                eventKey: ev.eventKey, eventId: ev.eventId, calId: ev.calId,
+                date: ev.date, title: ev.title, color: ev.color,
+                startMinutes: ev.startMinutes, isAllDay: ev.isAllDay,
+                startRaw: ev.startRaw, endRaw: ev.endRaw,
+                recurringEventId: ev.recurringEventId, description: ev.description || ''
+              };
+            }
+          }
+        });
+      });
+      saveFavorites(Object.values(map));
+    }
     function persistEventsCache() {
+      scanFavorites();
       try {
         const now = new Date();
         const keep = {};
@@ -2602,6 +2634,9 @@
         }
         resource.summary = title;
         resource.description = memo;
+        if (!editorFavoriteInput.checked) {
+          saveFavorites(loadFavorites().filter((f) => f.eventId !== editingEvent.eventId));
+        }
         resource.start = startObj;
         resource.end = endObj;
         if (useGas()) {
@@ -3205,16 +3240,7 @@
     document.getElementById('favoriteBtn').addEventListener('click', () => {
       document.getElementById('monthPickerTitle').textContent = '⭐️ お気に入り';
       monthPickerList.innerHTML = '';
-      const seen = new Set();
-      const items = [];
-      Object.keys(state.eventsByMonth).sort().forEach((mk) => {
-        state.eventsByMonth[mk].forEach((ev) => {
-          if (!ev.title.startsWith('⭐️') && !ev.title.startsWith('⭐')) return;
-          if (seen.has(ev.eventKey)) return;
-          seen.add(ev.eventKey);
-          items.push(ev);
-        });
-      });
+      const items = loadFavorites();
       items.sort((a, b) => a.date.localeCompare(b.date) || a.startMinutes - b.startMinutes);
       if (items.length === 0) {
         const li = document.createElement('li');
