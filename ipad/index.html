@@ -1471,6 +1471,16 @@
 
       <div class="setting-group">
         <div class="setting-head-row">
+          <span class="setting-label">ヘッダーのカレンダーボタン</span>
+        </div>
+        <div class="segmented">
+          <button class="seg-btn" id="headerChipsShowBtn" type="button">表示</button>
+          <button class="seg-btn" id="headerChipsHideBtn" type="button">非表示</button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-head-row">
           <span class="setting-label">新規作成の初期値</span>
         </div>
         <div class="segmented">
@@ -1603,7 +1613,8 @@
       newEventDefault: 'cal_ipad_new_event_default',
       newEventStartTime: 'cal_ipad_new_event_start_time',
       newEventEndTime: 'cal_ipad_new_event_end_time',
-      favorites: 'cal_ipad_favorites'
+      favorites: 'cal_ipad_favorites',
+      headerChips: 'cal_ipad_header_chips'
     };
 
     const DEFAULT_FONTS = {
@@ -2146,7 +2157,7 @@
         if (!colorsByDate.has(ev.date)) colorsByDate.set(ev.date, []);
         const colors = colorsByDate.get(ev.date);
         const color = ev.color || '#3b82f6';
-        if (!colors.includes(color) && colors.length < 4) colors.push(color);
+        if (colors.length < 1) colors.push('#8e8e93');
       });
       section.querySelectorAll('.day-cell[data-date]').forEach((cell) => {
         const old = cell.querySelector('.day-dots');
@@ -3674,6 +3685,14 @@
       applyTheme();
     });
 
+    document.getElementById('headerChipsShowBtn').addEventListener('click', () => {
+      localStorage.setItem(STORAGE_KEYS.headerChips, 'show');
+      renderHeaderCalChips();
+    });
+    document.getElementById('headerChipsHideBtn').addEventListener('click', () => {
+      localStorage.setItem(STORAGE_KEYS.headerChips, 'hide');
+      renderHeaderCalChips();
+    });
     newEventAllDayBtn.addEventListener('click', () => {
       state.newEventDefault = 'allday';
       localStorage.setItem(STORAGE_KEYS.newEventDefault, 'allday');
@@ -3837,6 +3856,12 @@
     function renderHeaderCalChips() {
       const wrap = document.getElementById('headerCalChips');
       if (!wrap) return;
+      const show = localStorage.getItem(STORAGE_KEYS.headerChips) !== 'hide';
+      wrap.style.display = show ? '' : 'none';
+      const showBtn = document.getElementById('headerChipsShowBtn');
+      const hideBtn = document.getElementById('headerChipsHideBtn');
+      if (showBtn) showBtn.classList.toggle('active', show);
+      if (hideBtn) hideBtn.classList.toggle('active', !show);
       wrap.innerHTML = '';
       state.calendars.forEach((cal) => {
         const on = state.normalCalendars.includes(cal.id) || state.scheduleCalendars.includes(cal.id);
