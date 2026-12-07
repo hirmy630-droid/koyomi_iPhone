@@ -1105,6 +1105,13 @@
       gap: 10px;
     }
 
+    .day-detail-memo {
+      font-size: 14px;
+      color: var(--text-sub);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      padding-left: 14px;
+    }
     .day-detail-title {
       flex: 1;
       min-width: 0;
@@ -2407,6 +2414,12 @@
           }
           li.appendChild(titleRow);
           li.appendChild(subRow);
+          if (ev.description) {
+            const memo = document.createElement('div');
+            memo.className = 'day-detail-memo';
+            memo.textContent = ev.description;
+            li.appendChild(memo);
+          }
           dayDetailList.appendChild(li);
         });
       }
