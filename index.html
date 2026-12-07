@@ -1264,6 +1264,22 @@
         <span>終日</span>
       </label>
 
+      <div class="editor-row" style="align-items:center;">
+        <label class="allday-row" style="flex:0 0 auto;">
+          <input type="checkbox" id="editorReminderInput">
+          <span>通知</span>
+        </label>
+        <select class="text-input" id="editorReminderSelect">
+          <option value="0">開始時刻</option>
+          <option value="5">5分前</option>
+          <option value="10">10分前</option>
+          <option value="15">15分前</option>
+          <option value="30">30分前</option>
+          <option value="60">1時間前</option>
+          <option value="1440">1日前</option>
+        </select>
+      </div>
+
       <label class="editor-label">開始</label>
       <div class="editor-row">
         <input class="text-input" id="editorStartDateInput" type="date">
@@ -1627,6 +1643,8 @@
     const editorRecurringNote = document.getElementById('editorRecurringNote');
     const editorTitleInput = document.getElementById('editorTitleInput');
     const editorAllDayInput = document.getElementById('editorAllDayInput');
+    const editorReminderInput = document.getElementById('editorReminderInput');
+    const editorReminderSelect = document.getElementById('editorReminderSelect');
     const editorStartDateInput = document.getElementById('editorStartDateInput');
     const editorStartTimeInput = document.getElementById('editorStartTimeInput');
     const editorEndDateInput = document.getElementById('editorEndDateInput');
@@ -2358,6 +2376,47 @@
       editorEndTimeInput.style.display = allDay ? 'none' : '';
     }
 
+    function editorRemindersValue() {
+      if (!editorReminderInput.checked) return { useDefault: false, overrides: [] };
+      return {
+        useDefault: false,
+        overrides: [{ method: 'popup', minutes: Number(editorReminderSelect.value) || 0 }]
+      };
+    }
+
+    function applyRemindersToEditor(reminders) {
+      const overrides = reminders && Array.isArray(reminders.overrides) ? reminders.overrides : [];
+      const popup = overrides.find((o) => o.method === 'popup');
+      if (popup) {
+        editorReminderInput.checked = true;
+        const values = ['0', '5', '10', '15', '30', '60', '1440'];
+        editorReminderSelect.value = values.includes(String(popup.minutes)) ? String(popup.minutes) : '0';
+      } else if (reminders && reminders.useDefault) {
+        editorReminderInput.checked = true;
+        editorReminderSelect.value = '0';
+      } else {
+        editorReminderInput.checked = false;
+        editorReminderSelect.value = '0';
+      }
+      editorReminderSelect.disabled = !editorReminderInput.checked;
+    }
+
+    async function loadEditorReminders(ev) {
+      try {
+        let resource;
+        if (useGas()) {
+          resource = (await gasRequest('getEvent', { calendarId: ev.calId, eventId: ev.eventId })).item;
+        } else {
+          if (!state.accessToken) return;
+          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(ev.calId)}/events/${encodeURIComponent(ev.eventId)}`;
+          const res = await fetch(url, { headers: { Authorization: `Bearer ${state.accessToken}` } });
+          if (!res.ok) return;
+          resource = await res.json();
+        }
+        if (editingEvent === ev && resource) applyRemindersToEditor(resource.reminders);
+      } catch (e) { /* keep default */ }
+    }
+
     function openEventEditor(ev) {
       if (!ev || !ev.eventId) return;
       editingEvent = ev;
@@ -2387,6 +2446,8 @@
         editorEndTimeInput.value = timeInputValue(endDt);
       }
       syncEditorAllDay();
+      applyRemindersToEditor(null);
+      loadEditorReminders(ev);
       editorStatusText.textContent = '';
       eventEditorModal.classList.add('open');
     }
@@ -2427,6 +2488,7 @@
       const dateStr = `${year}-${pad2(month0 + 1)}-${pad2(day)}`;
       editorTitleInput.value = '';
       editorAllDayInput.checked = state.newEventDefault === 'allday';
+      applyRemindersToEditor(null);
       editorStartDateInput.value = dateStr;
       editorEndDateInput.value = dateStr;
       editorStartTimeInput.value = state.newEventStartTime;
@@ -2502,7 +2564,7 @@
       try {
         if (!(await ensureWriteConsent())) throw new Error('auth');
         if (creatingEvent) {
-          const resource = { summary: title, start: startObj, end: endObj };
+          const resource = { summary: title, start: startObj, end: endObj, reminders: editorRemindersValue() };
           const rrule = buildRecurrenceRule(startDate, allDay);
           if (rrule && rrule.error) { editorStatusText.textContent = rrule.error; editorBusy = false; editorSaveBtn.disabled = false; editorDeleteBtn.disabled = false; return; }
           if (rrule) resource.recurrence = [rrule];
@@ -2548,6 +2610,7 @@
         resource.summary = title;
         resource.start = startObj;
         resource.end = endObj;
+        resource.reminders = editorRemindersValue();
         if (useGas()) {
           await gasRequest('updateEvent', {
             calendarId: editingEvent.calId, eventId: editingEvent.eventId, resource
@@ -3436,6 +3499,9 @@
       if (e.target === eventEditorModal) closeEventEditor();
     });
     editorAllDayInput.addEventListener('change', syncEditorAllDay);
+    editorReminderInput.addEventListener('change', () => {
+      editorReminderSelect.disabled = !editorReminderInput.checked;
+    });
     editorSaveBtn.addEventListener('click', saveEventEditor);
     editorDeleteBtn.addEventListener('click', deleteEventEditor);
 
