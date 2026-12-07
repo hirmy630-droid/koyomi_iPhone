@@ -1160,7 +1160,7 @@
       font-weight: 600;
       color: var(--text-sub);
       display: block;
-      margin: 12px 0 6px;
+      margin: 8px 0 4px;
     }
 
     .editor-row {
@@ -1199,13 +1199,14 @@
       color: #fff;
       font-weight: 700;
     }
+    .editor-memo { resize: vertical; min-height: 44px; line-height: 1.35; }
     .allday-row {
       display: flex;
       align-items: center;
       gap: 10px;
       font-size: 15px;
       font-weight: 600;
-      min-height: 44px;
+      min-height: 38px;
       cursor: pointer;
     }
 
@@ -1305,6 +1306,7 @@
     <div class="dock">
       <button class="dock-btn" id="todayBtn" type="button">今日</button>
       <button class="dock-btn" id="scheduleBtn" type="button">通常</button>
+      <button class="dock-btn" id="favoriteBtn" type="button" aria-label="お気に入り">⭐️</button>
       <button class="dock-btn icon-btn" id="settingsBtn" type="button" aria-label="設定">
         <svg viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="3.2"></circle>
@@ -1353,6 +1355,12 @@
 
       <label class="editor-label" for="editorTitleInput">タイトル</label>
       <input class="text-input" id="editorTitleInput" type="text" autocomplete="off">
+      <label class="editor-label" for="editorMemoInput">メモ</label>
+      <textarea class="text-input editor-memo" id="editorMemoInput" rows="2"></textarea>
+      <label class="allday-row fav-row">
+        <input type="checkbox" id="editorFavoriteInput">
+        <span>⭐️ お気に入り</span>
+      </label>
 
       <label class="allday-row">
         <input type="checkbox" id="editorAllDayInput">
@@ -1722,6 +1730,8 @@
     const editorCalendarSelect = document.getElementById('editorCalendarSelect');
     const editorRecurringNote = document.getElementById('editorRecurringNote');
     const editorTitleInput = document.getElementById('editorTitleInput');
+    const editorMemoInput = document.getElementById('editorMemoInput');
+    const editorFavoriteInput = document.getElementById('editorFavoriteInput');
     const editorAllDayInput = document.getElementById('editorAllDayInput');
     const editorStartDateInput = document.getElementById('editorStartDateInput');
     const editorStartTimeInput = document.getElementById('editorStartTimeInput');
@@ -2468,7 +2478,9 @@
       const meta = state.calendars.find((c) => c.id === ev.calId);
       editorCalendarName.textContent = meta ? meta.summary : ev.calId;
       editorRecurringNote.style.display = ev.recurringEventId ? '' : 'none';
-      editorTitleInput.value = ev.title === '(タイトルなし)' ? '' : ev.title;
+      editorFavoriteInput.checked = ev.title.startsWith('⭐️') || ev.title.startsWith('⭐');
+      editorTitleInput.value = ev.title === '(タイトルなし)' ? '' : ev.title.replace(/^⭐️?\s*/, '');
+      editorMemoInput.value = ev.description || '';
       editorAllDayInput.checked = !!ev.isAllDay;
       if (ev.isAllDay) {
         editorStartDateInput.value = ev.startRaw;
@@ -2523,6 +2535,8 @@
       syncRecurrenceUI();
       const dateStr = `${year}-${pad2(month0 + 1)}-${pad2(day)}`;
       editorTitleInput.value = '';
+      editorMemoInput.value = '';
+      editorFavoriteInput.checked = false;
       editorAllDayInput.checked = state.newEventDefault === 'allday';
       editorStartDateInput.value = dateStr;
       editorEndDateInput.value = dateStr;
@@ -2567,7 +2581,8 @@
 
     async function saveEventEditor() {
       if ((!editingEvent && !creatingEvent) || editorBusy) return;
-      const title = editorTitleInput.value.trim();
+      const title = (editorFavoriteInput.checked ? '⭐️' : '') + editorTitleInput.value.trim();
+      const memo = editorMemoInput.value;
       if (!title) { editorStatusText.textContent = 'タイトルを入力してください。'; return; }
       const allDay = editorAllDayInput.checked;
       const startDate = editorStartDateInput.value;
@@ -2599,7 +2614,7 @@
       try {
         if (!(await ensureWriteConsent())) throw new Error('auth');
         if (creatingEvent) {
-          const resource = { summary: title, start: startObj, end: endObj };
+          const resource = { summary: title, description: memo, start: startObj, end: endObj };
           const rrule = buildRecurrenceRule(startDate, allDay);
           if (rrule && rrule.error) { editorStatusText.textContent = rrule.error; editorBusy = false; editorSaveBtn.disabled = false; editorDeleteBtn.disabled = false; return; }
           if (rrule) resource.recurrence = [rrule];
@@ -2643,6 +2658,7 @@
           resource = await getRes.json();
         }
         resource.summary = title;
+        resource.description = memo;
         resource.start = startObj;
         resource.end = endObj;
         if (useGas()) {
@@ -3243,6 +3259,57 @@
       monthPickerModal.classList.add('open');
       monthPickerList.scrollTop = 0;
     }
+    document.getElementById('favoriteBtn').addEventListener('click', () => {
+      document.getElementById('monthPickerTitle').textContent = '⭐️ お気に入り';
+      monthPickerList.innerHTML = '';
+      const seen = new Set();
+      const items = [];
+      Object.keys(state.eventsByMonth).sort().forEach((mk) => {
+        state.eventsByMonth[mk].forEach((ev) => {
+          if (!ev.title.startsWith('⭐️') && !ev.title.startsWith('⭐')) return;
+          if (seen.has(ev.eventKey)) return;
+          seen.add(ev.eventKey);
+          items.push(ev);
+        });
+      });
+      items.sort((a, b) => a.date.localeCompare(b.date) || a.startMinutes - b.startMinutes);
+      if (items.length === 0) {
+        const li = document.createElement('li');
+        li.className = 'month-picker-item';
+        li.textContent = 'お気に入りはありません';
+        monthPickerList.appendChild(li);
+      }
+      items.forEach((ev) => {
+        const li = document.createElement('li');
+        li.className = 'month-picker-item';
+        const left = document.createElement('span');
+        left.className = 'month-event-left';
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'agenda-date';
+        const dp = ev.date.split('-');
+        dateSpan.textContent = `${parseInt(dp[1], 10)}/${parseInt(dp[2], 10)}` +
+          (ev.isAllDay ? '' : ` ${formatMinutes(ev.startMinutes)}`);
+        left.appendChild(dateSpan);
+        const dot = document.createElement('span');
+        dot.className = 'agenda-dot';
+        dot.style.background = ev.color || '#3b82f6';
+        left.appendChild(dot);
+        const titleSpan = document.createElement('span');
+        titleSpan.className = 'agenda-title';
+        titleSpan.textContent = ev.title;
+        left.appendChild(titleSpan);
+        li.appendChild(left);
+        if (ev.eventId) {
+          li.addEventListener('click', () => {
+            monthPickerModal.classList.remove('open');
+            openEventEditor(ev);
+          });
+        }
+        monthPickerList.appendChild(li);
+      });
+      monthPickerModal.classList.add('open');
+      monthPickerList.scrollTop = 0;
+    });
     document.getElementById('closeMonthPickerBtn').addEventListener('click', () => {
       monthPickerModal.classList.remove('open');
     });
@@ -3957,6 +4024,7 @@
                     date: `${year}-${pad2(month0 + 1)}-${pad2(cur.getDate())}`,
                     day: cur.getDate(),
                     title: ev.summary || '(タイトルなし)',
+                    description: ev.description || '',
                     color,
                     startMinutes,
                     endMinutes,
