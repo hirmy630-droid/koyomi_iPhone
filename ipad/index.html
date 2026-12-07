@@ -1473,10 +1473,7 @@
         <div class="setting-head-row">
           <span class="setting-label">ヘッダーのカレンダーボタン</span>
         </div>
-        <div class="segmented">
-          <button class="seg-btn" id="headerChipsShowBtn" type="button">表示</button>
-          <button class="seg-btn" id="headerChipsHideBtn" type="button">非表示</button>
-        </div>
+        <div id="headerChipsSettings"></div>
       </div>
 
       <div class="setting-group">
@@ -3685,14 +3682,6 @@
       applyTheme();
     });
 
-    document.getElementById('headerChipsShowBtn').addEventListener('click', () => {
-      localStorage.setItem(STORAGE_KEYS.headerChips, 'show');
-      renderHeaderCalChips();
-    });
-    document.getElementById('headerChipsHideBtn').addEventListener('click', () => {
-      localStorage.setItem(STORAGE_KEYS.headerChips, 'hide');
-      renderHeaderCalChips();
-    });
     newEventAllDayBtn.addEventListener('click', () => {
       state.newEventDefault = 'allday';
       localStorage.setItem(STORAGE_KEYS.newEventDefault, 'allday');
@@ -3856,14 +3845,47 @@
     function renderHeaderCalChips() {
       const wrap = document.getElementById('headerCalChips');
       if (!wrap) return;
-      const show = localStorage.getItem(STORAGE_KEYS.headerChips) !== 'hide';
-      wrap.style.display = show ? '' : 'none';
-      const showBtn = document.getElementById('headerChipsShowBtn');
-      const hideBtn = document.getElementById('headerChipsHideBtn');
-      if (showBtn) showBtn.classList.toggle('active', show);
-      if (hideBtn) hideBtn.classList.toggle('active', !show);
+      let hiddenChips = [];
+      try { hiddenChips = JSON.parse(localStorage.getItem(STORAGE_KEYS.headerChips) || '[]'); } catch (e) {}
+      if (!Array.isArray(hiddenChips)) hiddenChips = [];
       wrap.innerHTML = '';
-      state.calendars.forEach((cal) => {
+      const settingsWrap = document.getElementById('headerChipsSettings');
+      if (settingsWrap) {
+        settingsWrap.innerHTML = '';
+        state.calendars.forEach((cal) => {
+          const row = document.createElement('div');
+          row.className = 'setting-head-row';
+          row.style.marginTop = '8px';
+          const name = document.createElement('span');
+          name.textContent = cal.summary || cal.id;
+          name.style.color = cal.backgroundColor || 'inherit';
+          name.style.fontWeight = '600';
+          const seg = document.createElement('div');
+          seg.className = 'segmented';
+          seg.style.flex = '0 0 auto';
+          const hidden = hiddenChips.includes(cal.id);
+          [['表示', false], ['非表示', true]].forEach(([label, val]) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'seg-btn' + (hidden === val ? ' active' : '');
+            b.textContent = label;
+            b.addEventListener('click', () => {
+              let list = [];
+              try { list = JSON.parse(localStorage.getItem(STORAGE_KEYS.headerChips) || '[]'); } catch (e) {}
+              if (!Array.isArray(list)) list = [];
+              list = list.filter((id) => id !== cal.id);
+              if (val) list.push(cal.id);
+              localStorage.setItem(STORAGE_KEYS.headerChips, JSON.stringify(list));
+              renderHeaderCalChips();
+            });
+            seg.appendChild(b);
+          });
+          row.appendChild(name);
+          row.appendChild(seg);
+          settingsWrap.appendChild(row);
+        });
+      }
+      state.calendars.filter((cal) => !hiddenChips.includes(cal.id)).forEach((cal) => {
         const on = state.normalCalendars.includes(cal.id) || state.scheduleCalendars.includes(cal.id);
         const btn = document.createElement('button');
         btn.type = 'button';
