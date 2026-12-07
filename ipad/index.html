@@ -1252,14 +1252,14 @@
       padding: 4px 8px;
     }
     .header-cal-chip {
-      border: 1.5px solid;
-      border-radius: 999px;
-      padding: 3px 12px;
-      font-size: 14px;
-      font-weight: 600;
+      border: 2px solid;
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      padding: 0;
       cursor: pointer;
       background: transparent;
-      white-space: nowrap;
+      flex-shrink: 0;
     }
     .header-cal-chip.off { opacity: 0.35; }
     .sched-month-separator { font-size: 18px; }
@@ -3843,11 +3843,11 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'header-cal-chip' + (on ? '' : ' off');
-        btn.textContent = cal.summary || cal.id;
+        btn.title = cal.summary || cal.id;
+        btn.setAttribute('aria-label', cal.summary || cal.id);
         const color = cal.backgroundColor || '#3b82f6';
         btn.style.borderColor = color;
-        if (on) { btn.style.background = color; btn.style.color = '#fff'; }
-        else { btn.style.color = 'inherit'; }
+        if (on) { btn.style.background = color; }
         btn.addEventListener('click', () => {
           const turnOn = !on;
           ['normalCalendars', 'scheduleCalendars'].forEach((key) => {
