@@ -713,10 +713,10 @@
     }
 
     .dock-brand {
-      position: fixed;
+      position: absolute;
       left: 0;
       right: 0;
-      bottom: -24px;
+      top: calc(100% + 12px);
       text-align: center;
       font-size: 13px;
       font-weight: 600;
@@ -1264,8 +1264,8 @@
   </div>
 
   <!-- Bottom Pill Dock -->
-  <div class="dock-brand">KYOWA ROOF</div>
   <div class="dock-wrap">
+    <div class="dock-brand">KYOWA ROOF</div>
     <div class="dock">
       <button class="dock-btn" id="todayBtn" type="button">今日</button>
       <button class="dock-btn" id="scheduleBtn" type="button">予定</button>
