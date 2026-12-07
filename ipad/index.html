@@ -1235,8 +1235,12 @@
       .app:not(.schedule-mode) .vertical-months-scroll {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        column-gap: 28px;
+        column-gap: 0;
         align-content: start;
+      }
+      .app:not(.schedule-mode) .month-section { padding: 0 14px; }
+      .app:not(.schedule-mode) .month-section:nth-child(odd) {
+        border-right: 1px solid var(--border);
       }
     }
   </style>
