@@ -1655,7 +1655,7 @@
       Object.keys(state.eventsByMonth).forEach((mk) => {
         state.eventsByMonth[mk].forEach((ev) => {
           if (ev.title.startsWith('⭐️') || ev.title.startsWith('⭐')) {
-            if (!map[ev.eventKey]) {
+            {
               map[ev.eventKey] = {
                 eventKey: ev.eventKey, eventId: ev.eventId, calId: ev.calId,
                 date: ev.date, title: ev.title, color: ev.color,
