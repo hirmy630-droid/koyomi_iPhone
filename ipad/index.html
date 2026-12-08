@@ -177,6 +177,98 @@
       font-weight: 600;
     }
 
+    .top-header { cursor: pointer; }
+    .header-search-icon {
+      font-size: 15px;
+      flex-shrink: 0;
+      opacity: 0.75;
+    }
+
+    /* Search bar shown by tapping the header */
+    .search-wrap {
+      display: none;
+      position: relative;
+      flex-shrink: 0;
+      margin-bottom: 6px;
+      z-index: 40;
+    }
+    .search-wrap.open { display: block; }
+    .search-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .search-input {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--text);
+      font-size: 16px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .search-close-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+      padding: 9px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .search-results {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      max-height: 62dvh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+      padding: 6px;
+    }
+    .search-results:empty { display: none; }
+    .search-result-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      text-align: left;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 15px;
+      padding: 9px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .search-result-item:active { background: var(--surface-elevated); }
+    .search-result-date {
+      color: var(--text-sub);
+      font-size: 14px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .search-result-title {
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .search-note {
+      color: var(--text-sub);
+      font-size: 13px;
+      padding: 8px;
+    }
+
     /* Horizontal Flip Stage */
     .flip-stage {
       flex: 1;
@@ -1393,10 +1485,19 @@
 </head>
 <body>
   <div class="app" id="app">
-    <div class="top-header">
+    <div class="top-header" id="topHeader">
       <div class="header-line1" id="headerLine1"></div>
       <div class="header-cal-chips" id="headerCalChips"></div>
       <div class="header-line2" id="headerLine2"></div>
+      <span class="header-search-icon" aria-hidden="true">🔍</span>
+    </div>
+
+    <div class="search-wrap" id="searchWrap">
+      <div class="search-bar">
+        <input class="search-input" id="searchInput" type="search" placeholder="予定を検索" autocomplete="off">
+        <button class="search-close-btn" id="searchCloseBtn" type="button">閉じる</button>
+      </div>
+      <div class="search-results" id="searchResults"></div>
     </div>
 
     <div class="flip-stage" id="flipStage">
@@ -1865,6 +1966,11 @@
     const appEl = document.getElementById('app');
     const headerLine1 = document.getElementById('headerLine1');
     const headerLine2 = document.getElementById('headerLine2');
+    const topHeader = document.getElementById('topHeader');
+    const searchWrap = document.getElementById('searchWrap');
+    const searchInput = document.getElementById('searchInput');
+    const searchCloseBtn = document.getElementById('searchCloseBtn');
+    const searchResults = document.getElementById('searchResults');
     const flipStage = document.getElementById('flipStage');
     const flipInner = document.getElementById('flipInner');
     const calendarContainer = document.getElementById('calendarContainer');
@@ -1978,6 +2084,121 @@
       }
       headerLine2.innerHTML = `${pad2(m1)}月${pad2(d)}日（${wHtml}）`;
     }
+
+    // --- Search (tap the header) ---
+    // Searches loaded/cached events; opening the search also fetches a
+    // wider range (-2 to +7 months) in one batch request when stale.
+    let searchRangeFetching = false;
+    async function ensureSearchRangeFetched() {
+      if (searchRangeFetching || (!useGas() && !state.accessToken)) return;
+      const now = new Date();
+      const months = [];
+      for (let o = -2; o <= 7; o++) {
+        const dt = new Date(now.getFullYear(), now.getMonth() + o, 1);
+        months.push({ year: dt.getFullYear(), month0: dt.getMonth() });
+      }
+      const allFresh = months.every(({ year, month0 }) => {
+        const key = `${year}-${pad2(month0 + 1)}`;
+        return state.fetchedMonths.has(key) &&
+          Date.now() - (state.fetchedAt[key] || 0) < 5 * 60 * 1000;
+      });
+      if (allFresh) return;
+      searchRangeFetching = true;
+      try {
+        const ok = await fetchMonthsEvents(months, true);
+        if (ok) {
+          updateEventsInDOM();
+          if (searchWrap.classList.contains('open')) runSearch();
+        }
+      } finally {
+        searchRangeFetching = false;
+      }
+    }
+
+    function runSearch() {
+      const q = searchInput.value.trim().toLowerCase();
+      searchResults.innerHTML = '';
+      if (!q) return;
+      const activeIds = getAllActiveCalendarIds();
+      const seen = new Set();
+      const hits = [];
+      Object.keys(state.eventsByMonth).sort().forEach((mk) => {
+        state.eventsByMonth[mk].forEach((ev) => {
+          if (activeIds.length > 0 && !activeIds.includes(ev.calId)) return;
+          if (seen.has(ev.eventKey)) return;
+          const title = (ev.title || '').replace(/^⭐️?\s*/, '');
+          if (!title.toLowerCase().includes(q) &&
+              !(ev.description || '').toLowerCase().includes(q)) return;
+          seen.add(ev.eventKey);
+          hits.push(ev);
+        });
+      });
+      hits.sort((a, b) => a.date.localeCompare(b.date) ||
+        (a.startMinutes - b.startMinutes) || a.title.localeCompare(b.title));
+      if (hits.length === 0) {
+        const note = document.createElement('div');
+        note.className = 'search-note';
+        note.textContent = searchRangeFetching
+          ? '検索中...'
+          : '見つかりませんでした（読み込み済みの前後数ヶ月から検索しています）';
+        searchResults.appendChild(note);
+        return;
+      }
+      hits.slice(0, 100).forEach((ev) => {
+        const btn = document.createElement('button');
+        btn.className = 'search-result-item';
+        btn.type = 'button';
+        const bar = document.createElement('span');
+        bar.className = 'day-detail-bar';
+        bar.style.background = ev.color || '#3b82f6';
+        const dateEl = document.createElement('span');
+        dateEl.className = 'search-result-date';
+        const dt = new Date(ev.date + 'T00:00:00');
+        const timeLabel = (ev.isAllDay || ev.startMinutes < 0)
+          ? '終日' : formatMinutes(ev.startMinutes);
+        dateEl.textContent = `${dt.getFullYear()}/${dt.getMonth() + 1}/${dt.getDate()}（${WEEKDAYS[dt.getDay()]}）${timeLabel}`;
+        const titleEl = document.createElement('span');
+        titleEl.className = 'search-result-title';
+        titleEl.textContent = ev.title;
+        btn.appendChild(bar);
+        btn.appendChild(dateEl);
+        btn.appendChild(titleEl);
+        btn.addEventListener('click', () => {
+          closeSearch();
+          if (ev.eventId) openEventEditor(ev);
+        });
+        searchResults.appendChild(btn);
+      });
+      const note = document.createElement('div');
+      note.className = 'search-note';
+      note.textContent = hits.length > 100
+        ? `${hits.length}件中100件を表示（読み込み済みの前後数ヶ月から検索）`
+        : `${hits.length}件（読み込み済みの前後数ヶ月から検索）`;
+      searchResults.appendChild(note);
+    }
+
+    function openSearch() {
+      searchWrap.classList.add('open');
+      searchInput.focus();
+      runSearch();
+      ensureSearchRangeFetched();
+    }
+    function closeSearch() {
+      searchWrap.classList.remove('open');
+      searchInput.value = '';
+      searchResults.innerHTML = '';
+      searchInput.blur();
+    }
+    topHeader.addEventListener('click', (e) => {
+      if (e.target.closest('button, input, select, a')) return;
+      if (searchWrap.classList.contains('open')) closeSearch();
+      else openSearch();
+    });
+    searchCloseBtn.addEventListener('click', closeSearch);
+    searchInput.addEventListener('input', runSearch);
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeSearch();
+    });
 
     function nthWeekdayOfMonth(year, month0, weekday, nth) {
       const first = new Date(year, month0, 1).getDay();
