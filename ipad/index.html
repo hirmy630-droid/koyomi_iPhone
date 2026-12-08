@@ -1494,7 +1494,7 @@
 
     <div class="search-wrap" id="searchWrap">
       <div class="search-bar">
-        <input class="search-input" id="searchInput" type="search" placeholder="予定を検索" autocomplete="off">
+        <input class="search-input" id="searchInput" type="search" placeholder="予定を検索（2014/9/1 で日付移動）" autocomplete="off">
         <button class="search-close-btn" id="searchCloseBtn" type="button">閉じる</button>
       </div>
       <div class="search-results" id="searchResults"></div>
@@ -2115,10 +2115,74 @@
       }
     }
 
+    function parseSearchDate(text) {
+      const t = text.trim()
+        .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+        .replace(/／/g, '/');
+      let m;
+      let year, month, day;
+      if ((m = t.match(/^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})$/)) ||
+          (m = t.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日?$/))) {
+        year = +m[1]; month = +m[2]; day = +m[3];
+      } else if ((m = t.match(/^(\d{4})[/\-.](\d{1,2})$/)) ||
+                 (m = t.match(/^(\d{4})年(\d{1,2})月$/))) {
+        year = +m[1]; month = +m[2]; day = 1;
+      } else if ((m = t.match(/^(\d{8})$/))) {
+        year = +t.slice(0, 4); month = +t.slice(4, 6); day = +t.slice(6, 8);
+      } else if ((m = t.match(/^(\d{1,2})\/(\d{1,2})$/))) {
+        year = new Date().getFullYear(); month = +m[1]; day = +m[2];
+      } else {
+        return null;
+      }
+      const dt = new Date(year, month - 1, day);
+      if (dt.getFullYear() !== year || dt.getMonth() !== month - 1 ||
+          dt.getDate() !== day) return null;
+      return { year, month0: month - 1, day };
+    }
+
+    function jumpToDate(year, month0, day) {
+      const now = new Date();
+      const offset = (year - now.getFullYear()) * 12 + (month0 - now.getMonth());
+      state.activeYear = year;
+      state.activeMonth = month0;
+      state.activeMonthOffset = offset;
+      state.monthOffsets = [];
+      for (let o = offset - 3; o <= offset + 6; o++) state.monthOffsets.push(o);
+      agendaOpenDays.clear();
+      agendaOpenDays.set(`${year}-${pad2(month0 + 1)}`,
+        `${year}-${pad2(month0 + 1)}-${pad2(day)}`);
+      renderFull();
+      // Fetch the target month (and neighbours) so events show there too.
+      const months = [-1, 0, 1].map((o) => {
+        const dt = new Date(year, month0 + o, 1);
+        return { year: dt.getFullYear(), month0: dt.getMonth() };
+      });
+      fetchMonthsEvents(months, true).then((ok) => {
+        if (ok) updateEventsInDOM();
+      });
+    }
+
     function runSearch() {
       const q = searchInput.value.trim().toLowerCase();
       searchResults.innerHTML = '';
       if (!q) return;
+      const jump = parseSearchDate(searchInput.value);
+      if (jump) {
+        const btn = document.createElement('button');
+        btn.className = 'search-result-item';
+        btn.type = 'button';
+        const dt = new Date(jump.year, jump.month0, jump.day);
+        const label = document.createElement('span');
+        label.className = 'search-result-title';
+        label.style.fontWeight = '700';
+        label.textContent = `📅 ${jump.year}年${jump.month0 + 1}月${jump.day}日（${WEEKDAYS[dt.getDay()]}）へ移動`;
+        btn.appendChild(label);
+        btn.addEventListener('click', () => {
+          closeSearch();
+          jumpToDate(jump.year, jump.month0, jump.day);
+        });
+        searchResults.appendChild(btn);
+      }
       const activeIds = getAllActiveCalendarIds();
       const seen = new Set();
       const hits = [];
@@ -2135,7 +2199,7 @@
       });
       hits.sort((a, b) => a.date.localeCompare(b.date) ||
         (a.startMinutes - b.startMinutes) || a.title.localeCompare(b.title));
-      if (hits.length === 0) {
+      if (hits.length === 0 && !jump) {
         const note = document.createElement('div');
         note.className = 'search-note';
         note.textContent = searchRangeFetching
@@ -2169,6 +2233,7 @@
         });
         searchResults.appendChild(btn);
       });
+      if (hits.length === 0) return;
       const note = document.createElement('div');
       note.className = 'search-note';
       note.textContent = hits.length > 100
@@ -2198,6 +2263,13 @@
     searchInput.addEventListener('input', runSearch);
     searchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeSearch();
+      if (e.key === 'Enter') {
+        const jump = parseSearchDate(searchInput.value);
+        if (jump) {
+          closeSearch();
+          jumpToDate(jump.year, jump.month0, jump.day);
+        }
+      }
     });
 
     function nthWeekdayOfMonth(year, month0, weekday, nth) {
