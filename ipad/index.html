@@ -2721,8 +2721,11 @@
           editorStatusText.textContent = '終了は開始より後にしてください。';
           return;
         }
-        startObj = { dateTime: localDateTimeWithOffset(startDate, startTime) };
-        endObj = { dateTime: localDateTimeWithOffset(endDate, endTime) };
+        // timeZone is required for recurring timed events (Google rejects
+        // the insert without it); harmless for single timed events.
+        const timeZone = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Asia/Tokyo';
+        startObj = { dateTime: localDateTimeWithOffset(startDate, startTime), timeZone };
+        endObj = { dateTime: localDateTimeWithOffset(endDate, endTime), timeZone };
       }
       const targetCalendarId = creatingEvent ? editorCalendarSelect.value : editingEvent.calId;
       if (!targetCalendarId) { editorStatusText.textContent = 'カレンダーを選んでください。'; return; }
@@ -2805,7 +2808,9 @@
         } else if (e && e.message === 'unknown action') {
           editorStatusText.textContent = 'GAS中継のコード更新が必要です（新規作成対応版への差し替えと再デプロイ）。';
         } else if (useGas()) {
-          editorStatusText.textContent = '保存できませんでした。通信状態を確認して再度お試しください。';
+          const detail = e && e.message && e.message !== 'gas error' && e.message !== 'auth'
+            ? `（詳細: ${String(e.message).slice(0, 200)}）` : '';
+          editorStatusText.textContent = `保存できませんでした。通信状態を確認して再度お試しください。${detail}`;
         } else {
           editorStatusText.textContent = '保存できませんでした。設定の「Google連携 / 更新」を押してから再度お試しください。';
         }
