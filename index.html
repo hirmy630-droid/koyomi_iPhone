@@ -2442,7 +2442,7 @@
     }
     async function gasRequest(action, payload) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 25000);
+      const timer = setTimeout(() => ctrl.abort(), 60000);
       try {
         // text/plain keeps this a simple request (no CORS preflight,
         // which Apps Script cannot answer).
@@ -2464,7 +2464,35 @@
     // --- Event editor (create / edit / delete; recurring = this occurrence only) ---
     let editingEvent = null;
     let creatingEvent = false;
+    let creatingEventId = null;
     let editorBusy = false;
+
+    // Google event IDs may only use base32hex characters (a-v, 0-9).
+    // Fixing the ID when the editor opens makes create idempotent:
+    // pressing save again after an unclear failure cannot duplicate.
+    function newClientEventId() {
+      const alphabet = '0123456789abcdefghijklmnopqrstuv';
+      let id = 'muse';
+      const buf = new Uint8Array(28);
+      if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+      else for (let i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
+      for (let i = 0; i < buf.length; i++) id += alphabet[buf[i] % 32];
+      return id;
+    }
+    async function fetchEventResource(calendarId, eventId) {
+      if (useGas()) {
+        return (await gasRequest('getEvent', { calendarId, eventId })).item;
+      }
+      const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${state.accessToken}` } });
+      if (!res.ok) throw new Error('http ' + res.status);
+      return res.json();
+    }
+    function sameEventTime(a, b) {
+      if (!a || !b) return false;
+      if (a.date || b.date) return a.date === b.date;
+      return new Date(a.dateTime).getTime() === new Date(b.dateTime).getTime();
+    }
 
     function dateInputValue(dt) {
       return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
@@ -2494,6 +2522,7 @@
       if (!ev || !ev.eventId) return;
       editingEvent = ev;
       creatingEvent = false;
+      creatingEventId = null;
       editorModalTitle.textContent = '予定の編集';
       editorRecurrenceWrap.style.display = 'none';
       editorCalendarSelectWrap.style.display = 'none';
@@ -2528,6 +2557,7 @@
     function openNewEventEditor(year, month0, day) {
       editingEvent = null;
       creatingEvent = true;
+      creatingEventId = newClientEventId();
       editorModalTitle.textContent = '予定の新規作成';
       editorCalendarName.style.display = 'none';
       editorRecurringNote.style.display = 'none';
@@ -2576,6 +2606,7 @@
       eventEditorModal.classList.remove('open');
       editingEvent = null;
       creatingEvent = false;
+      creatingEventId = null;
     }
 
     async function ensureWriteConsent() {
@@ -2652,19 +2683,33 @@
         if (!(await ensureWriteConsent())) throw new Error('auth');
         if (creatingEvent) {
           const resource = { summary: title, description: memo, start: startObj, end: endObj };
+          if (creatingEventId) resource.id = creatingEventId;
           const rrule = buildRecurrenceRule(startDate, allDay);
           if (rrule && rrule.error) { editorStatusText.textContent = rrule.error; editorBusy = false; editorSaveBtn.disabled = false; editorDeleteBtn.disabled = false; return; }
           if (rrule) resource.recurrence = [rrule];
-          if (useGas()) {
-            await gasRequest('createEvent', { calendarId: targetCalendarId, resource });
-          } else {
-            const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(targetCalendarId)}/events`;
-            const postRes = await fetch(url, {
-              method: 'POST',
-              headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
-              body: JSON.stringify(resource)
-            });
-            if (!postRes.ok) throw new Error('http ' + postRes.status);
+          try {
+            if (useGas()) {
+              await gasRequest('createEvent', { calendarId: targetCalendarId, resource });
+            } else {
+              const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(targetCalendarId)}/events`;
+              const postRes = await fetch(url, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify(resource)
+              });
+              if (!postRes.ok) throw new Error('http ' + postRes.status);
+            }
+          } catch (createErr) {
+            // The write may have completed even though the response was
+            // lost (timeout / network). With a fixed ID we can check.
+            let verified = false;
+            if (creatingEventId) {
+              try {
+                const item = await fetchEventResource(targetCalendarId, creatingEventId);
+                verified = !!(item && item.status !== 'cancelled');
+              } catch (verifyErr) { verified = false; }
+            }
+            if (!verified) throw createErr;
           }
           let selectionChanged = false;
           if (!state.scheduleCalendars.includes(targetCalendarId)) {
@@ -2683,17 +2728,7 @@
           await afterEventChanged();
           return;
         }
-        let resource;
-        if (useGas()) {
-          resource = (await gasRequest('getEvent', {
-            calendarId: editingEvent.calId, eventId: editingEvent.eventId
-          })).item;
-        } else {
-          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
-          const getRes = await fetch(url, { headers: { Authorization: `Bearer ${state.accessToken}` } });
-          if (!getRes.ok) throw new Error('http ' + getRes.status);
-          resource = await getRes.json();
-        }
+        const resource = await fetchEventResource(editingEvent.calId, editingEvent.eventId);
         resource.summary = title;
         resource.description = memo;
         if (!editorFavoriteInput.checked) {
@@ -2701,18 +2736,29 @@
         }
         resource.start = startObj;
         resource.end = endObj;
-        if (useGas()) {
-          await gasRequest('updateEvent', {
-            calendarId: editingEvent.calId, eventId: editingEvent.eventId, resource
-          });
-        } else {
-          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
-          const putRes = await fetch(url, {
-            method: 'PUT',
-            headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify(resource)
-          });
-          if (!putRes.ok) throw new Error('http ' + putRes.status);
+        try {
+          if (useGas()) {
+            await gasRequest('updateEvent', {
+              calendarId: editingEvent.calId, eventId: editingEvent.eventId, resource
+            });
+          } else {
+            const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
+            const putRes = await fetch(url, {
+              method: 'PUT',
+              headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify(resource)
+            });
+            if (!putRes.ok) throw new Error('http ' + putRes.status);
+          }
+        } catch (updateErr) {
+          let verified = false;
+          try {
+            const item = await fetchEventResource(editingEvent.calId, editingEvent.eventId);
+            verified = !!(item && item.summary === title &&
+              (item.description || '') === memo &&
+              sameEventTime(item.start, startObj) && sameEventTime(item.end, endObj));
+          } catch (verifyErr) { verified = false; }
+          if (!verified) throw updateErr;
         }
         await afterEventChanged();
       } catch (e) {
@@ -2724,9 +2770,11 @@
         } else if (useGas()) {
           const detail = e && e.message && e.message !== 'gas error' && e.message !== 'auth'
             ? `（詳細: ${String(e.message).slice(0, 200)}）` : '';
-          editorStatusText.textContent = `保存できませんでした。通信状態を確認して再度お試しください。${detail}`;
+          editorStatusText.textContent = creatingEvent
+            ? `作成の結果を確認できませんでした。すでに登録されている可能性があります。この画面のままもう一度「作成」を押しても二重にはなりません。${detail}`
+            : `保存の結果を確認できませんでした。すでに保存されている可能性があります。閉じてカレンダーを更新し、内容を確認してから再度お試しください。${detail}`;
         } else {
-          editorStatusText.textContent = '保存できませんでした。設定の「Google連携 / 更新」を押してから再度お試しください。';
+          editorStatusText.textContent = '保存の結果を確認できませんでした。すでに保存されている可能性があります。閉じてカレンダーを更新し、内容を確認してから再度お試しください。';
         }
       } finally {
         editorBusy = false;
@@ -2747,23 +2795,41 @@
       showBusyOverlay('削除中...');
       try {
         if (!(await ensureWriteConsent())) throw new Error('auth');
-        if (useGas()) {
-          await gasRequest('deleteEvent', {
-            calendarId: editingEvent.calId, eventId: editingEvent.eventId
-          });
-        } else {
-          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
-          const res = await fetch(url, {
-            method: 'DELETE',
-            headers: { Authorization: `Bearer ${state.accessToken}` }
-          });
-          if (!res.ok && res.status !== 410) throw new Error('http ' + res.status);
+        try {
+          if (useGas()) {
+            await gasRequest('deleteEvent', {
+              calendarId: editingEvent.calId, eventId: editingEvent.eventId
+            });
+          } else {
+            const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
+            const res = await fetch(url, {
+              method: 'DELETE',
+              headers: { Authorization: `Bearer ${state.accessToken}` }
+            });
+            if (!res.ok && res.status !== 410) throw new Error('http ' + res.status);
+          }
+        } catch (deleteErr) {
+          // As with create: the delete may have completed while the
+          // response was lost. Gone or cancelled means success.
+          let verified = false;
+          try {
+            const item = await fetchEventResource(editingEvent.calId, editingEvent.eventId);
+            verified = !item || item.status === 'cancelled';
+          } catch (verifyErr) {
+            verified = /http (404|410)|not found|deleted/i.test(String(verifyErr && verifyErr.message || ''));
+          }
+          if (!verified) throw deleteErr;
         }
         await afterEventChanged();
       } catch (e) {
         const m = /^http (\d+)$/.exec(e && e.message || '');
-        editorStatusText.textContent = m ? editorErrorMessage(Number(m[1]))
-          : '削除できませんでした。設定の「Google連携 / 更新」を押してから再度お試しください。';
+        if (m) {
+          editorStatusText.textContent = editorErrorMessage(Number(m[1]));
+        } else {
+          const detail = e && e.message && e.message !== 'gas error' && e.message !== 'auth'
+            ? `（詳細: ${String(e.message).slice(0, 200)}）` : '';
+          editorStatusText.textContent = `削除の結果を確認できませんでした。すでに削除されている可能性があります。閉じてカレンダーを更新し、残っているか確認してから再度お試しください。${detail}`;
+        }
       } finally {
         editorBusy = false;
         editorSaveBtn.disabled = false;
