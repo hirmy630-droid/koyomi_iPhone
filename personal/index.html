@@ -1187,6 +1187,22 @@
       flex-shrink: 0;
     }
 
+    .delete-btn {
+      border: 1px solid var(--danger);
+      background: var(--surface);
+      color: var(--danger);
+      font-size: 15px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .delete-btn:disabled {
+      opacity: 0.5;
+    }
+
     .agenda-item.clickable {
       cursor: pointer;
     }
@@ -2429,6 +2445,12 @@
             editBtn.style.marginLeft = 'auto';
             editBtn.addEventListener('click', () => openEventEditor(ev));
             subRow.appendChild(editBtn);
+            const deleteBtn = document.createElement('button');
+            deleteBtn.className = 'delete-btn';
+            deleteBtn.type = 'button';
+            deleteBtn.textContent = '削除';
+            deleteBtn.addEventListener('click', () => deleteEventFromDetail(ev, deleteBtn));
+            subRow.appendChild(deleteBtn);
           }
           li.appendChild(titleRow);
           li.appendChild(subRow);
@@ -2825,6 +2847,60 @@
       }
     }
 
+    // Delete one event (one occurrence for recurring), verifying the
+    // result if the response is lost. Throws if it cannot confirm.
+    async function deleteEventById(calId, eventId) {
+      if (!(await ensureWriteConsent())) throw new Error('auth');
+      try {
+        if (useGas()) {
+          await gasRequest('deleteEvent', { calendarId: calId, eventId });
+        } else {
+          const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events/${encodeURIComponent(eventId)}`;
+          const res = await fetch(url, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${state.accessToken}` }
+          });
+          if (!res.ok && res.status !== 410) throw new Error('http ' + res.status);
+        }
+      } catch (deleteErr) {
+        let verified = false;
+        try {
+          const item = await fetchEventResource(calId, eventId);
+          verified = !item || item.status === 'cancelled';
+        } catch (verifyErr) {
+          verified = /http (404|410)|not found|deleted/i.test(String(verifyErr && verifyErr.message || ''));
+        }
+        if (!verified) throw deleteErr;
+      }
+    }
+
+    let detailDeleteBusy = false;
+    async function deleteEventFromDetail(ev, btn) {
+      if (detailDeleteBusy || editorBusy) return;
+      const note = ev.recurringEventId ? '\n（繰り返し予定のこの回だけを削除します）' : '';
+      if (!confirm(`「${ev.title}」を削除しますか？${note}`)) return;
+      detailDeleteBusy = true;
+      if (btn) btn.disabled = true;
+      showBusyOverlay('削除中...');
+      try {
+        await deleteEventById(ev.calId, ev.eventId);
+        afterEventChanged();
+      } catch (e) {
+        const m = /^http (\d+)$/.exec(e && e.message || '');
+        if (m) {
+          alert(editorErrorMessage(Number(m[1])));
+        } else {
+          const detail = e && e.message && e.message !== 'gas error' && e.message !== 'auth'
+            ? `（詳細: ${String(e.message).slice(0, 200)}）` : '';
+          alert(`削除の結果を確認できませんでした。すでに削除されている可能性があります。閉じてカレンダーを更新し、残っているか確認してから再度お試しください。${detail}`);
+        }
+      } finally {
+        detailDeleteBusy = false;
+        if (btn) btn.disabled = false;
+        hideBusyOverlay();
+      }
+    }
+
     async function deleteEventEditor() {
       if (!editingEvent || editorBusy) return;
       const note = editingEvent.recurringEventId ? '\n（繰り返し予定のこの回だけを削除します）' : '';
@@ -2835,33 +2911,8 @@
       editorStatusText.textContent = '削除中...';
       showBusyOverlay('削除中...');
       try {
-        if (!(await ensureWriteConsent())) throw new Error('auth');
-        try {
-          if (useGas()) {
-            await gasRequest('deleteEvent', {
-              calendarId: editingEvent.calId, eventId: editingEvent.eventId
-            });
-          } else {
-            const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(editingEvent.calId)}/events/${encodeURIComponent(editingEvent.eventId)}`;
-            const res = await fetch(url, {
-              method: 'DELETE',
-              headers: { Authorization: `Bearer ${state.accessToken}` }
-            });
-            if (!res.ok && res.status !== 410) throw new Error('http ' + res.status);
-          }
-        } catch (deleteErr) {
-          // As with create: the delete may have completed while the
-          // response was lost. Gone or cancelled means success.
-          let verified = false;
-          try {
-            const item = await fetchEventResource(editingEvent.calId, editingEvent.eventId);
-            verified = !item || item.status === 'cancelled';
-          } catch (verifyErr) {
-            verified = /http (404|410)|not found|deleted/i.test(String(verifyErr && verifyErr.message || ''));
-          }
-          if (!verified) throw deleteErr;
-        }
-        await afterEventChanged();
+        await deleteEventById(editingEvent.calId, editingEvent.eventId);
+        afterEventChanged();
       } catch (e) {
         const m = /^http (\d+)$/.exec(e && e.message || '');
         if (m) {
