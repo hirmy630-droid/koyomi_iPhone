@@ -2665,12 +2665,15 @@
       return `失敗しました（エラー ${status}）。`;
     }
 
-    async function afterEventChanged() {
+    function afterEventChanged() {
       closeEventEditor();
       dayDetailModal.classList.remove('open');
       state.fetchedMonths.clear();
       state.fetchedAt = {};
-      await refreshEvents(true);
+      // The write itself is done: close now and refresh in the
+      // background instead of holding the busy overlay for it.
+      syncStatus.textContent = '予定を更新中...';
+      refreshEvents(true);
     }
 
     function showBusyOverlay(text) {
@@ -4101,150 +4104,198 @@
       renderCalendarChoices();
     }
 
-    async function fetchMonthEvents(year, month0, quiet) {
+    // Whether the deployed GAS relay supports the batch action.
+    // null = unknown, true/false remembered for this session so an old
+    // relay is not asked again on every refresh.
+    let gasBatchSupported = null;
+
+    async function fetchMonthsEvents(months, quiet) {
       const calIds = getAllActiveCalendarIds();
-      if ((!useGas() && !state.accessToken) || calIds.length === 0) {
+      if ((!useGas() && !state.accessToken) || calIds.length === 0 || months.length === 0) {
         return false;
       }
       const generation = dataGeneration;
-      const monthKey = `${year}-${pad2(month0 + 1)}`;
       if (!quiet) syncStatus.textContent = '予定を読み込み中...';
 
-      const monthStart = new Date(year, month0, 1, 0, 0, 0);
-      const monthEnd = new Date(year, month0 + 1, 0, 23, 59, 59);
-      const timeMin = monthStart.toISOString();
-      const timeMax = monthEnd.toISOString();
-      const collected = [];
+      const first = months[0];
+      const lastM = months[months.length - 1];
+      const rangeStart = new Date(first.year, first.month0, 1, 0, 0, 0);
+      const rangeEnd = new Date(lastM.year, lastM.month0 + 1, 0, 23, 59, 59);
+      const timeMin = rangeStart.toISOString();
+      const timeMax = rangeEnd.toISOString();
+      const buckets = {};
+      months.forEach(({ year, month0 }) => {
+        buckets[`${year}-${pad2(month0 + 1)}`] = [];
+      });
       let failures = 0;
 
-      await Promise.all(calIds.map(async (calId) => {
+      function processItems(calId, items) {
         const meta = state.calendars.find((c) => c.id === calId);
         const color = meta ? meta.backgroundColor : '#3b82f6';
-        let pageToken = '';
+        (items || []).forEach((ev) => {
+          if (ev.status === 'cancelled') return;
+          const selfAttendee = (ev.attendees || []).find((a) => a.self);
+          if (selfAttendee && selfAttendee.responseStatus === 'declined') return;
+          const startRaw = ev.start && (ev.start.date || ev.start.dateTime);
+          const endRaw = ev.end && (ev.end.date || ev.end.dateTime);
+          if (!startRaw) return;
+
+          const isAllDay = !!ev.start.date;
+          const startDt = new Date(isAllDay ? startRaw + 'T00:00:00' : startRaw);
+          let endDt = endRaw ? new Date(isAllDay ? endRaw + 'T00:00:00' : endRaw) : new Date(startDt);
+          if (isAllDay) {
+            endDt = new Date(endDt.getTime() - 86400000);
+          } else if (
+            endDt.getHours() === 0 &&
+            endDt.getMinutes() === 0 &&
+            endDt.getSeconds() === 0 &&
+            endDt > startDt
+          ) {
+            endDt = new Date(endDt.getTime() - 86400000);
+          }
+          if (endDt < startDt) endDt = new Date(startDt);
+
+          const fullStartYear = startDt.getFullYear();
+          const fullStartMonth = startDt.getMonth();
+          const fullStartDay = startDt.getDate();
+          const fullEndYear = endDt.getFullYear();
+          const fullEndMonth = endDt.getMonth();
+          const fullEndDay = endDt.getDate();
+          const isMultiDay =
+            fullStartYear !== fullEndYear ||
+            fullStartMonth !== fullEndMonth ||
+            fullStartDay !== fullEndDay;
+          const startMinutes = isAllDay ? -1 : startDt.getHours() * 60 + startDt.getMinutes();
+          const endMinutes = isAllDay ? -1 : endDt.getHours() * 60 + endDt.getMinutes();
+
+          const evId = ev.id || `${ev.summary || ''}_${startRaw}`;
+          const eventKey = `${calId}::${evId}::${startRaw}`;
+
+          const cur = new Date(Math.max(startDt.getTime(), rangeStart.getTime()));
+          cur.setHours(0, 0, 0, 0);
+          const last = new Date(Math.min(endDt.getTime(), rangeEnd.getTime()));
+          last.setHours(0, 0, 0, 0);
+
+          while (cur <= last) {
+            const bucketKey = `${cur.getFullYear()}-${pad2(cur.getMonth() + 1)}`;
+            const bucket = buckets[bucketKey];
+            if (bucket) {
+              bucket.push({
+                calId,
+                eventId: ev.id || '',
+                recurringEventId: ev.recurringEventId || '',
+                startRaw,
+                endRaw: endRaw || startRaw,
+                eventKey,
+                date: `${bucketKey}-${pad2(cur.getDate())}`,
+                day: cur.getDate(),
+                title: ev.summary || '(タイトルなし)',
+                description: ev.description || '',
+                color,
+                startMinutes,
+                endMinutes,
+                isAllDay,
+                isMultiDay,
+                fullStartYear,
+                fullStartMonth,
+                fullStartDay,
+                fullEndYear,
+                fullEndMonth,
+                fullEndDay
+              });
+            }
+            cur.setDate(cur.getDate() + 1);
+          }
+        });
+      }
+
+      let batchDone = false;
+      if (useGas() && gasBatchSupported !== false) {
         try {
-          do {
-            let data;
-            if (useGas()) {
-              data = await gasRequest('events', { calendarId: calId, timeMin, timeMax });
-              pageToken = '';
-            } else {
-            const params = {
-              timeMin,
-              timeMax,
-              singleEvents: 'true',
-              orderBy: 'startTime',
-              maxResults: '250'
-            };
-            if (pageToken) params.pageToken = pageToken;
-            const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?` +
-              new URLSearchParams(params);
-            const res = await fetch(url, {
-              headers: { Authorization: `Bearer ${state.accessToken}` }
-            });
-            if (res.status === 401) {
-              state.tokenExpiresAt = 0;
-              state.accessToken = null;
-              localStorage.removeItem(STORAGE_KEYS.accessToken);
-              localStorage.removeItem(STORAGE_KEYS.tokenExpiresAt);
-              throw new Error('unauthorized');
-            }
-            if (!res.ok) throw new Error(`http ${res.status}`);
-            data = await res.json();
-            pageToken = data.nextPageToken || '';
-            }
-            (data.items || []).forEach((ev) => {
-              if (ev.status === 'cancelled') return;
-              const selfAttendee = (ev.attendees || []).find((a) => a.self);
-              if (selfAttendee && selfAttendee.responseStatus === 'declined') return;
-              const startRaw = ev.start && (ev.start.date || ev.start.dateTime);
-              const endRaw = ev.end && (ev.end.date || ev.end.dateTime);
-              if (!startRaw) return;
-
-              const isAllDay = !!ev.start.date;
-              const startDt = new Date(isAllDay ? startRaw + 'T00:00:00' : startRaw);
-              let endDt = endRaw ? new Date(isAllDay ? endRaw + 'T00:00:00' : endRaw) : new Date(startDt);
-              if (isAllDay) {
-                endDt = new Date(endDt.getTime() - 86400000);
-              } else if (
-                endDt.getHours() === 0 &&
-                endDt.getMinutes() === 0 &&
-                endDt.getSeconds() === 0 &&
-                endDt > startDt
-              ) {
-                endDt = new Date(endDt.getTime() - 86400000);
-              }
-              if (endDt < startDt) endDt = new Date(startDt);
-
-              const fullStartYear = startDt.getFullYear();
-              const fullStartMonth = startDt.getMonth();
-              const fullStartDay = startDt.getDate();
-              const fullEndYear = endDt.getFullYear();
-              const fullEndMonth = endDt.getMonth();
-              const fullEndDay = endDt.getDate();
-              const isMultiDay =
-                fullStartYear !== fullEndYear ||
-                fullStartMonth !== fullEndMonth ||
-                fullStartDay !== fullEndDay;
-              const startMinutes = isAllDay ? -1 : startDt.getHours() * 60 + startDt.getMinutes();
-              const endMinutes = isAllDay ? -1 : endDt.getHours() * 60 + endDt.getMinutes();
-
-              const evId = ev.id || `${ev.summary || ''}_${startRaw}`;
-              const eventKey = `${calId}::${evId}::${startRaw}`;
-
-              const cur = new Date(Math.max(startDt.getTime(), monthStart.getTime()));
-              cur.setHours(0, 0, 0, 0);
-              const last = new Date(Math.min(endDt.getTime(), monthEnd.getTime()));
-              last.setHours(0, 0, 0, 0);
-
-              while (cur <= last) {
-                if (cur.getFullYear() === year && cur.getMonth() === month0) {
-                  collected.push({
-                    calId,
-                    eventId: ev.id || '',
-                    recurringEventId: ev.recurringEventId || '',
-                    startRaw,
-                    endRaw: endRaw || startRaw,
-                    eventKey,
-                    date: `${year}-${pad2(month0 + 1)}-${pad2(cur.getDate())}`,
-                    day: cur.getDate(),
-                    title: ev.summary || '(タイトルなし)',
-                    description: ev.description || '',
-                    color,
-                    startMinutes,
-                    endMinutes,
-                    isAllDay,
-                    isMultiDay,
-                    fullStartYear,
-                    fullStartMonth,
-                    fullStartDay,
-                    fullEndYear,
-                    fullEndMonth,
-                    fullEndDay
-                  });
-                }
-                cur.setDate(cur.getDate() + 1);
-              }
-            });
-          } while (pageToken);
+          // One relay request for every calendar and the whole range,
+          // instead of one request per calendar per month.
+          const data = await gasRequest('eventsBatch', { calendarIds: calIds, timeMin, timeMax });
+          if (!data.itemsByCalendar || typeof data.itemsByCalendar !== 'object') {
+            throw new Error('unknown action');
+          }
+          gasBatchSupported = true;
+          const byCalendar = data.itemsByCalendar || {};
+          calIds.forEach((calId) => processItems(calId, byCalendar[calId] || []));
+          batchDone = true;
         } catch (err) {
-          failures++;
+          if (err && err.message === 'unknown action') {
+            gasBatchSupported = false; // old relay: fall back below
+          } else {
+            failures++;
+            batchDone = true;
+          }
         }
-      }));
+      }
+      if (!batchDone) {
+        await Promise.all(calIds.map(async (calId) => {
+          let pageToken = '';
+          try {
+            do {
+              let data;
+              if (useGas()) {
+                data = await gasRequest('events', { calendarId: calId, timeMin, timeMax });
+                pageToken = '';
+              } else {
+                const params = {
+                  timeMin,
+                  timeMax,
+                  singleEvents: 'true',
+                  orderBy: 'startTime',
+                  maxResults: '250',
+                  fields: 'items(id,summary,description,start,end,status,recurringEventId,attendees(self,responseStatus)),nextPageToken'
+                };
+                if (pageToken) params.pageToken = pageToken;
+                const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calId)}/events?` +
+                  new URLSearchParams(params);
+                const res = await fetch(url, {
+                  headers: { Authorization: `Bearer ${state.accessToken}` }
+                });
+                if (res.status === 401) {
+                  state.tokenExpiresAt = 0;
+                  state.accessToken = null;
+                  localStorage.removeItem(STORAGE_KEYS.accessToken);
+                  localStorage.removeItem(STORAGE_KEYS.tokenExpiresAt);
+                  throw new Error('unauthorized');
+                }
+                if (!res.ok) throw new Error(`http ${res.status}`);
+                data = await res.json();
+                pageToken = data.nextPageToken || '';
+              }
+              processItems(calId, data.items || []);
+            } while (pageToken);
+          } catch (err) {
+            failures++;
+          }
+        }));
+      }
 
       // Selection changed or logged out while fetching: discard stale results.
       if (generation !== dataGeneration) return false;
-      // Any failure keeps the previously displayed month instead of blanking it.
+      // Any failure keeps the previously displayed months instead of blanking them.
       if (failures > 0) {
         if (!quiet) syncStatus.textContent = '予定の取得に失敗しました';
         return false;
       }
-      collected.sort((a, b) => a.date.localeCompare(b.date) ||
-        (a.startMinutes - b.startMinutes) || a.title.localeCompare(b.title));
-      state.eventsByMonth[monthKey] = collected;
-      state.fetchedMonths.add(monthKey);
-      state.fetchedAt[monthKey] = Date.now();
+      months.forEach(({ year, month0 }) => {
+        const monthKey = `${year}-${pad2(month0 + 1)}`;
+        const collected = buckets[monthKey];
+        collected.sort((a, b) => a.date.localeCompare(b.date) ||
+          (a.startMinutes - b.startMinutes) || a.title.localeCompare(b.title));
+        state.eventsByMonth[monthKey] = collected;
+        state.fetchedMonths.add(monthKey);
+        state.fetchedAt[monthKey] = Date.now();
+      });
       persistEventsCache();
       return true;
+    }
+
+    async function fetchMonthEvents(year, month0, quiet) {
+      return fetchMonthsEvents([{ year, month0 }], quiet);
     }
 
     const fetchingMonths = new Set();
@@ -4404,11 +4455,8 @@
           new Date(state.activeYear, state.activeMonth - 1, 1),
           new Date(state.activeYear, state.activeMonth, 1),
           new Date(state.activeYear, state.activeMonth + 1, 1)
-        ];
-        const results = await Promise.all(
-          targets.map((dt) => fetchMonthEvents(dt.getFullYear(), dt.getMonth(), true))
-        );
-        const allOk = results.every(Boolean);
+        ].map((dt) => ({ year: dt.getFullYear(), month0: dt.getMonth() }));
+        const allOk = await fetchMonthsEvents(targets, true);
         if ((!useGas() && !state.connected) || generation !== dataGeneration) return;
         updateEventsInDOM();
         if (allOk) {
