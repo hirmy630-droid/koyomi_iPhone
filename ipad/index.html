@@ -1259,6 +1259,39 @@
       margin-top: 18px;
     }
 
+    /* Compact editor: same font sizes, less vertical space, so the
+       whole form (incl. recurrence) fits a phone screen. */
+    #eventEditorModal .modal-sheet {
+      max-height: 94dvh;
+      padding: 12px 16px calc(env(safe-area-inset-bottom, 16px) + 10px);
+    }
+    #eventEditorModal .modal-header { margin-bottom: 8px; }
+    #eventEditorModal .close-btn { padding: 6px 14px; }
+    #eventEditorModal .editor-label { margin: 5px 0 2px; }
+    #eventEditorModal .text-input { padding: 6px 12px; margin-bottom: 6px; }
+    #eventEditorModal .editor-row .text-input { margin-bottom: 0; }
+    #eventEditorModal .editor-memo { height: 48px; min-height: 48px; }
+    #eventEditorModal .allday-row { min-height: 32px; }
+    .editor-check-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .editor-datetime-row {
+      display: grid;
+      grid-template-columns: 42px 1fr;
+      gap: 8px;
+      align-items: center;
+      margin-top: 6px;
+    }
+    #eventEditorModal .editor-datetime-row .editor-label { margin: 0; }
+    #eventEditorModal #editorRecurrenceWeekdays { margin-top: 6px; }
+    #eventEditorModal .weekday-toggle { padding: 5px 0; }
+    #eventEditorModal .status-note { margin-top: 4px; }
+    #eventEditorModal .status-note:empty { display: none; }
+    #eventEditorModal .editor-actions { margin-top: 10px; }
+    #eventEditorModal .action-btn { padding: 8px 12px; }
+
     @media (prefers-reduced-motion: reduce) {
       .flip-inner {
         transition: none;
@@ -1415,27 +1448,32 @@
       <input class="text-input" id="editorTitleInput" type="text" autocomplete="off">
       <label class="editor-label" for="editorMemoInput">メモ</label>
       <textarea class="text-input editor-memo" id="editorMemoInput" rows="2"></textarea>
-      <label class="allday-row fav-row">
-        <input type="checkbox" id="editorFavoriteInput">
-        <span>⭐️ お気に入り</span>
-      </label>
-
-      <label class="allday-row">
-        <input type="checkbox" id="editorAllDayInput">
-        <span>終日</span>
-      </label>
-
-
-      <label class="editor-label">開始</label>
-      <div class="editor-row">
-        <input class="text-input" id="editorStartDateInput" type="date">
-        <input class="text-input" id="editorStartTimeInput" type="time">
+      <div class="editor-check-row">
+        <label class="allday-row fav-row">
+          <input type="checkbox" id="editorFavoriteInput">
+          <span>⭐️ お気に入り</span>
+        </label>
+        <label class="allday-row">
+          <input type="checkbox" id="editorAllDayInput">
+          <span>終日</span>
+        </label>
       </div>
 
-      <label class="editor-label">終了</label>
-      <div class="editor-row">
-        <input class="text-input" id="editorEndDateInput" type="date">
-        <input class="text-input" id="editorEndTimeInput" type="time">
+
+      <div class="editor-datetime-row">
+        <label class="editor-label">開始</label>
+        <div class="editor-row">
+          <input class="text-input" id="editorStartDateInput" type="date">
+          <input class="text-input" id="editorStartTimeInput" type="time">
+        </div>
+      </div>
+
+      <div class="editor-datetime-row">
+        <label class="editor-label">終了</label>
+        <div class="editor-row">
+          <input class="text-input" id="editorEndDateInput" type="date">
+          <input class="text-input" id="editorEndTimeInput" type="time">
+        </div>
       </div>
 
       <div id="editorRecurrenceWrap" style="display:none;">
@@ -1458,7 +1496,7 @@
           <button class="weekday-toggle" type="button" data-day="SA">土</button>
         </div>
         <div id="editorRecurrenceCustom" style="display:none;">
-          <div class="editor-row" style="margin-top:8px;">
+          <div class="editor-row" style="margin-top:6px;">
             <input class="text-input" id="editorRecurrenceInterval" type="number" min="1" max="999" value="1">
             <select class="text-input" id="editorRecurrenceUnit">
               <option value="DAILY">日ごと</option>
@@ -1475,8 +1513,8 @@
             <option value="count">回数で終了</option>
             <option value="until">日付で終了</option>
           </select>
-          <input class="text-input" id="editorRecurrenceCount" type="number" min="1" max="9999" value="10" style="display:none;margin-top:8px;">
-          <input class="text-input" id="editorRecurrenceUntil" type="date" style="display:none;margin-top:8px;">
+          <input class="text-input" id="editorRecurrenceCount" type="number" min="1" max="9999" value="10" style="display:none;margin-top:6px;">
+          <input class="text-input" id="editorRecurrenceUntil" type="date" style="display:none;margin-top:6px;">
         </div>
       </div>
 
