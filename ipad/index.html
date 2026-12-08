@@ -806,6 +806,45 @@
       display: flex;
     }
 
+    /* Centered busy indicator while saving / creating / deleting.
+       Blocks all taps so the save button cannot be pressed repeatedly. */
+    .busy-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.35);
+    }
+    .busy-overlay.open {
+      display: flex;
+    }
+    .busy-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 20px;
+      font-weight: 600;
+      padding: 22px 36px;
+      border-radius: 16px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    }
+    .busy-spinner {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      animation: busy-spin 0.8s linear infinite;
+    }
+    @keyframes busy-spin {
+      to { transform: rotate(360deg); }
+    }
+
     .modal-sheet {
       width: 100%;
       max-width: 500px;
@@ -1450,6 +1489,11 @@
     </div>
   </div>
 
+  <!-- Busy overlay (saving / creating / deleting) -->
+  <div class="busy-overlay" id="busyOverlay" aria-live="polite">
+    <div class="busy-box"><span class="busy-spinner"></span><span id="busyOverlayText">保存中...</span></div>
+  </div>
+
   <!-- Settings Modal -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="設定">
@@ -1799,6 +1843,8 @@
     const editorStatusText = document.getElementById('editorStatusText');
     const editorSaveBtn = document.getElementById('editorSaveBtn');
     const editorDeleteBtn = document.getElementById('editorDeleteBtn');
+    const busyOverlay = document.getElementById('busyOverlay');
+    const busyOverlayText = document.getElementById('busyOverlayText');
     const themeDarkBtn = document.getElementById('themeDarkBtn');
     const newEventAllDayBtn = document.getElementById('newEventAllDayBtn');
     const newEventTimedBtn = document.getElementById('newEventTimedBtn');
@@ -2644,6 +2690,14 @@
       await refreshEvents(true);
     }
 
+    function showBusyOverlay(text) {
+      busyOverlayText.textContent = text;
+      busyOverlay.classList.add('open');
+    }
+    function hideBusyOverlay() {
+      busyOverlay.classList.remove('open');
+    }
+
     async function saveEventEditor() {
       if ((!editingEvent && !creatingEvent) || editorBusy) return;
       const title = (editorFavoriteInput.checked ? '⭐️' : '') + editorTitleInput.value.trim();
@@ -2676,6 +2730,7 @@
       editorSaveBtn.disabled = true;
       editorDeleteBtn.disabled = true;
       editorStatusText.textContent = creatingEvent ? '作成中...' : '保存中...';
+      showBusyOverlay(creatingEvent ? '作成中...' : '保存中...');
       try {
         if (!(await ensureWriteConsent())) throw new Error('auth');
         if (creatingEvent) {
@@ -2758,6 +2813,7 @@
         editorBusy = false;
         editorSaveBtn.disabled = false;
         editorDeleteBtn.disabled = false;
+        hideBusyOverlay();
       }
     }
 
@@ -2769,6 +2825,7 @@
       editorSaveBtn.disabled = true;
       editorDeleteBtn.disabled = true;
       editorStatusText.textContent = '削除中...';
+      showBusyOverlay('削除中...');
       try {
         if (!(await ensureWriteConsent())) throw new Error('auth');
         if (useGas()) {
@@ -2792,6 +2849,7 @@
         editorBusy = false;
         editorSaveBtn.disabled = false;
         editorDeleteBtn.disabled = false;
+        hideBusyOverlay();
       }
     }
 
@@ -3509,37 +3567,81 @@
       }
     }, true);
 
-    // Normal view: long-pressing a date opens the new-event editor for that day.
+    // Long-pressing a date (normal view and schedule view) opens the
+    // new-event editor for that day. Touch and mouse (Mac) both work.
     let longPressTimer = null;
     let longPressStart = null;
     function cancelLongPress() {
       if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
       longPressStart = null;
     }
-    flipStage.addEventListener('touchstart', (e) => {
-      if (state.viewMode === 'schedule') return;
-      const cell = e.target.closest('.day-cell:not(.other-month)');
-      if (!cell || e.touches.length !== 1) { cancelLongPress(); return; }
-      longPressStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-      const dateKey = cell.dataset.date;
+    function longPressDateFromTarget(target, clientX) {
+      if (state.viewMode === 'schedule') {
+        const row = target.closest('.sched-week-row');
+        if (!row) return null;
+        let col = -1;
+        const colEl = target.closest('.sched-bg-col, .sched-day-head');
+        if (colEl && row.contains(colEl) && colEl.parentNode) {
+          col = Array.prototype.indexOf.call(colEl.parentNode.children, colEl);
+        }
+        if (col < 0 || col > 6) {
+          const rect = row.getBoundingClientRect();
+          if (!rect.width) return null;
+          col = Math.floor((clientX - rect.left) / (rect.width / 7));
+          col = Math.max(0, Math.min(6, col));
+        }
+        let weekDays = [];
+        try { weekDays = JSON.parse(row.dataset.weekDays || '[]'); } catch (err) { weekDays = []; }
+        const day = weekDays[col];
+        if (!day) return null;
+        return { year: Number(row.dataset.year), month0: Number(row.dataset.month), day };
+      }
+      const cell = target.closest('.day-cell:not(.other-month)');
+      if (!cell || !cell.dataset.date) return null;
+      const parts = cell.dataset.date.split('-').map(Number);
+      return { year: parts[0], month0: parts[1] - 1, day: parts[2] };
+    }
+    function startLongPress(target, clientX, clientY) {
+      cancelLongPress();
+      const date = longPressDateFromTarget(target, clientX);
+      if (!date) return;
+      longPressStart = { x: clientX, y: clientY };
       longPressTimer = setTimeout(() => {
         longPressTimer = null;
+        longPressStart = null;
         suppressClickUntil = Date.now() + 700;
         if (pendingAgendaToggle) { clearTimeout(pendingAgendaToggle); pendingAgendaToggle = null; }
+        cancelPendingDetail();
         if (navigator.vibrate) navigator.vibrate(10);
-        const parts = dateKey.split('-').map(Number);
-        openNewEventEditor(parts[0], parts[1] - 1, parts[2]);
+        openNewEventEditor(date.year, date.month0, date.day);
       }, 500);
+    }
+    function moveLongPress(clientX, clientY) {
+      if (!longPressStart) return;
+      if (Math.abs(clientX - longPressStart.x) > 10 ||
+          Math.abs(clientY - longPressStart.y) > 10) cancelLongPress();
+    }
+    flipStage.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) { cancelLongPress(); return; }
+      startLongPress(e.target, e.touches[0].clientX, e.touches[0].clientY);
     }, { passive: true });
     flipStage.addEventListener('touchmove', (e) => {
-      if (!longPressStart || e.touches.length !== 1) return;
-      if (Math.abs(e.touches[0].clientX - longPressStart.x) > 10 ||
-          Math.abs(e.touches[0].clientY - longPressStart.y) > 10) cancelLongPress();
+      if (e.touches.length !== 1) return;
+      moveLongPress(e.touches[0].clientX, e.touches[0].clientY);
     }, { passive: true });
     flipStage.addEventListener('touchend', cancelLongPress, { passive: true });
     flipStage.addEventListener('touchcancel', cancelLongPress, { passive: true });
+    flipStage.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      startLongPress(e.target, e.clientX, e.clientY);
+    });
+    flipStage.addEventListener('mousemove', (e) => {
+      moveLongPress(e.clientX, e.clientY);
+    });
+    flipStage.addEventListener('mouseup', cancelLongPress);
+    flipStage.addEventListener('mouseleave', cancelLongPress);
     flipStage.addEventListener('contextmenu', (e) => {
-      if (e.target.closest('.day-cell')) e.preventDefault();
+      if (e.target.closest('.day-cell, .sched-week-row')) e.preventDefault();
     });
 
     // Normal view: tapping a date shows that day's events below the month.
