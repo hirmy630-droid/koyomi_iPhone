@@ -502,6 +502,28 @@
       padding: 5px 8px;
       line-height: 1.25;
     }
+    .fav-top-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .fav-check {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 14px;
+      color: var(--text-sub);
+      flex-shrink: 0;
+      cursor: pointer;
+      padding: 4px 2px;
+    }
+    .fav-check input {
+      width: 20px;
+      height: 20px;
+      margin: 0;
+    }
     .fav-memo {
       color: var(--text-sub);
       font-size: 14px;
@@ -3947,6 +3969,59 @@
       monthPickerModal.classList.add('open');
       monthPickerList.scrollTop = 0;
     }
+    // Uncheck the favorite mark from the list: strip the star from the
+    // event title (the event itself stays) and drop the local record.
+    async function unstarFavoriteEvent(ev) {
+      showBusyOverlay('更新中...');
+      try {
+        if (!(await ensureWriteConsent())) throw new Error('auth');
+        const resource = await fetchEventResource(ev.calId, ev.eventId);
+        const newTitle = (resource.summary || '').replace(/^⭐️?\s*/, '');
+        if (newTitle !== (resource.summary || '')) {
+          resource.summary = newTitle;
+          try {
+            if (useGas()) {
+              await gasRequest('updateEvent', {
+                calendarId: ev.calId, eventId: ev.eventId, resource
+              });
+            } else {
+              const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(ev.calId)}/events/${encodeURIComponent(ev.eventId)}`;
+              const putRes = await fetch(url, {
+                method: 'PUT',
+                headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify(resource)
+              });
+              if (!putRes.ok) throw new Error('http ' + putRes.status);
+            }
+          } catch (updateErr) {
+            let verified = false;
+            try {
+              const item = await fetchEventResource(ev.calId, ev.eventId);
+              verified = !!(item && item.summary === newTitle);
+            } catch (verifyErr) { verified = false; }
+            if (!verified) throw updateErr;
+          }
+        }
+        saveFavorites(loadFavorites().filter((f) => f.eventId !== ev.eventId));
+        openFavoritesList();
+        state.fetchedMonths.clear();
+        state.fetchedAt = {};
+        refreshEvents(true);
+      } catch (e) {
+        const m = /^http (\d+)$/.exec(e && e.message || '');
+        if (m) {
+          alert(editorErrorMessage(Number(m[1])));
+        } else {
+          const detail = e && e.message && e.message !== 'gas error' && e.message !== 'auth'
+            ? `（詳細: ${String(e.message).slice(0, 200)}）` : '';
+          alert(`お気に入りを外せませんでした。通信状態を確認して再度お試しください。${detail}`);
+        }
+        openFavoritesList();
+      } finally {
+        hideBusyOverlay();
+      }
+    }
+
     function openFavoritesList() {
       document.getElementById('monthPickerTitle').textContent = '⭐️ お気に入り';
       monthPickerList.innerHTML = '';
@@ -3977,7 +4052,26 @@
         titleSpan.className = 'agenda-title';
         titleSpan.textContent = ev.title;
         left.appendChild(titleSpan);
-        li.appendChild(left);
+        const topRow = document.createElement('div');
+        topRow.className = 'fav-top-row';
+        topRow.appendChild(left);
+        if (ev.eventId) {
+          const checkLabel = document.createElement('label');
+          checkLabel.className = 'fav-check';
+          const check = document.createElement('input');
+          check.type = 'checkbox';
+          check.checked = true;
+          check.setAttribute('aria-label', 'お気に入り');
+          check.addEventListener('click', (e) => e.stopPropagation());
+          check.addEventListener('change', () => {
+            if (!check.checked) unstarFavoriteEvent(ev);
+          });
+          checkLabel.addEventListener('click', (e) => e.stopPropagation());
+          checkLabel.appendChild(check);
+          checkLabel.appendChild(document.createTextNode('⭐️'));
+          topRow.appendChild(checkLabel);
+        }
+        li.appendChild(topRow);
         if (ev.description) {
           const memo = document.createElement('div');
           memo.className = 'fav-memo';
