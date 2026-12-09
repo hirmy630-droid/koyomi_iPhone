@@ -2057,7 +2057,9 @@
     // Searches loaded/cached events; opening the search also fetches a
     // wider range (-2 to +7 months) in one batch request when stale.
     let searchRangeFetching = false;
-    async function ensureSearchRangeFetched() {
+    let searchRangeCallbacks = [];
+    async function ensureSearchRangeFetched(onDone) {
+      if (onDone) searchRangeCallbacks.push(onDone);
       if (searchRangeFetching || (!useGas() && !state.accessToken)) return;
       const now = new Date();
       const months = [];
@@ -2070,7 +2072,7 @@
         return state.fetchedMonths.has(key) &&
           Date.now() - (state.fetchedAt[key] || 0) < 5 * 60 * 1000;
       });
-      if (allFresh) return;
+      if (allFresh) { searchRangeCallbacks = []; return; }
       searchRangeFetching = true;
       try {
         const ok = await fetchMonthsEvents(months, true);
@@ -2080,6 +2082,9 @@
         }
       } finally {
         searchRangeFetching = false;
+        const callbacks = searchRangeCallbacks;
+        searchRangeCallbacks = [];
+        callbacks.forEach((cb) => { try { cb(); } catch (e) {} });
       }
     }
 
@@ -4002,7 +4007,18 @@
       monthPickerModal.classList.add('open');
       monthPickerList.scrollTop = 0;
     }
-    document.getElementById('favoriteBtn').addEventListener('click', openFavoritesList);
+    document.getElementById('favoriteBtn').addEventListener('click', () => {
+      openFavoritesList();
+      // Pick up stars added by others in months not yet displayed:
+      // fetch the wider range once, then redraw the list in place.
+      ensureSearchRangeFetched(() => {
+        if (!monthPickerModal.classList.contains('open')) return;
+        if (document.getElementById('monthPickerTitle').textContent !== '⭐️ お気に入り') return;
+        const keepScroll = monthPickerList.scrollTop;
+        openFavoritesList();
+        monthPickerList.scrollTop = keepScroll;
+      });
+    });
     document.getElementById('closeMonthPickerBtn').addEventListener('click', () => {
       monthPickerModal.classList.remove('open');
     });
