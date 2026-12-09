@@ -1242,15 +1242,15 @@
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 5px;
     }
 
     .day-detail-item {
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      gap: 2px;
-      padding: 5px 12px;
+      gap: 1px;
+      padding: 4px 10px;
       border: 1px solid var(--border);
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
       border-radius: 10px;
@@ -1295,6 +1295,13 @@
       text-align: center;
       padding: 16px 0;
     }
+
+    .day-detail-item .edit-btn,
+    .day-detail-item .delete-btn {
+      padding: 4px 12px;
+      font-size: 14px;
+    }
+    .day-detail-item.clickable { cursor: pointer; }
 
     .day-detail-time {
       margin-left: 14px;
@@ -2793,18 +2800,26 @@
           subRow.className = 'day-detail-row';
           subRow.appendChild(time);
           if (ev.eventId) {
-            const editBtn = document.createElement('button');
-            editBtn.className = 'edit-btn';
-            editBtn.type = 'button';
-            editBtn.textContent = '編集';
-            editBtn.style.marginLeft = 'auto';
-            editBtn.addEventListener('click', () => openEventEditor(ev));
-            subRow.appendChild(editBtn);
+            li.classList.add('clickable');
+            li.addEventListener('click', () => openEventEditor(ev));
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'edit-btn';
+            copyBtn.type = 'button';
+            copyBtn.textContent = 'コピー';
+            copyBtn.style.marginLeft = 'auto';
+            copyBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              openCopyEventEditor(ev);
+            });
+            subRow.appendChild(copyBtn);
             const deleteBtn = document.createElement('button');
             deleteBtn.className = 'delete-btn';
             deleteBtn.type = 'button';
             deleteBtn.textContent = '削除';
-            deleteBtn.addEventListener('click', () => deleteEventFromDetail(ev, deleteBtn));
+            deleteBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              deleteEventFromDetail(ev, deleteBtn);
+            });
             subRow.appendChild(deleteBtn);
           }
           li.appendChild(titleRow);
@@ -3051,6 +3066,33 @@
       syncEditorAllDay();
       editorStatusText.textContent = list.length > 0 ? '' : 'カレンダー一覧が取得できていません。更新してから再度お試しください。';
       eventEditorModal.classList.add('open');
+    }
+
+    // Copy: open the create editor prefilled from an existing event.
+    // A recurring occurrence copies as a single event.
+    function openCopyEventEditor(ev) {
+      const startDt = new Date(ev.startRaw);
+      openNewEventEditor(startDt.getFullYear(), startDt.getMonth(), startDt.getDate());
+      editorModalTitle.textContent = '予定のコピー';
+      const calList = fillEditorCalendarSelect(ev.calId);
+      editorCalendarSelectWrap.style.display = calList.length > 0 ? '' : 'none';
+      editorFavoriteInput.checked = ev.title.startsWith('⭐️') || ev.title.startsWith('⭐');
+      editorTitleInput.value = ev.title === '(タイトルなし)' ? '' : ev.title.replace(/^⭐️?\s*/, '');
+      editorMemoInput.value = ev.description || '';
+      editorAllDayInput.checked = !!ev.isAllDay;
+      if (ev.isAllDay) {
+        editorStartDateInput.value = ev.startRaw;
+        editorEndDateInput.value = shiftDateStr(ev.endRaw, -1);
+        editorStartTimeInput.value = '09:00';
+        editorEndTimeInput.value = '10:00';
+      } else {
+        const endDt = new Date(ev.endRaw);
+        editorStartDateInput.value = dateInputValue(startDt);
+        editorStartTimeInput.value = timeInputValue(startDt);
+        editorEndDateInput.value = dateInputValue(endDt);
+        editorEndTimeInput.value = timeInputValue(endDt);
+      }
+      syncEditorAllDay();
     }
 
     function closeEventEditor() {
