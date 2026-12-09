@@ -502,15 +502,12 @@
       padding: 5px 8px;
       line-height: 1.25;
     }
-    .fav-btn-row {
-      display: flex;
-      justify-content: flex-end;
-      gap: 6px;
-    }
-    .fav-btn-row .edit-btn,
-    .fav-btn-row .delete-btn {
-      padding: 3px 12px;
+    .fav-memo {
+      color: var(--text-sub);
       font-size: 14px;
+      line-height: 1.3;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
     .month-picker-item.is-active { background: var(--today-bg); }
     .month-picker-note { font-size: 13px; color: var(--text-sub); }
@@ -3864,33 +3861,6 @@
       monthPickerModal.classList.add('open');
       monthPickerList.scrollTop = 0;
     }
-    async function deleteFavoriteEvent(ev, btn) {
-      const note = ev.recurringEventId ? '\n（繰り返し予定のこの回だけを削除します）' : '';
-      if (!confirm(`「${ev.title}」を削除しますか？${note}`)) return;
-      if (btn) btn.disabled = true;
-      showBusyOverlay('削除中...');
-      try {
-        await deleteEventById(ev.calId, ev.eventId);
-        saveFavorites(loadFavorites().filter((f) => f.eventId !== ev.eventId));
-        openFavoritesList();
-        state.fetchedMonths.clear();
-        state.fetchedAt = {};
-        refreshEvents(true);
-      } catch (e) {
-        const m = /^http (\d+)$/.exec(e && e.message || '');
-        if (m) {
-          alert(editorErrorMessage(Number(m[1])));
-        } else {
-          const detail = e && e.message && e.message !== 'gas error' && e.message !== 'auth'
-            ? `（詳細: ${String(e.message).slice(0, 200)}）` : '';
-          alert(`削除の結果を確認できませんでした。すでに削除されている可能性があります。閉じてカレンダーを更新し、残っているか確認してから再度お試しください。${detail}`);
-        }
-      } finally {
-        if (btn) btn.disabled = false;
-        hideBusyOverlay();
-      }
-    }
-
     function openFavoritesList() {
       document.getElementById('monthPickerTitle').textContent = '⭐️ お気に入り';
       monthPickerList.innerHTML = '';
@@ -3922,29 +3892,13 @@
         titleSpan.textContent = ev.title;
         left.appendChild(titleSpan);
         li.appendChild(left);
+        if (ev.description) {
+          const memo = document.createElement('div');
+          memo.className = 'fav-memo';
+          memo.textContent = ev.description;
+          li.appendChild(memo);
+        }
         if (ev.eventId) {
-          const editBtn = document.createElement('button');
-          editBtn.className = 'edit-btn';
-          editBtn.type = 'button';
-          editBtn.textContent = '編集';
-          editBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            monthPickerModal.classList.remove('open');
-            openEventEditor(ev);
-          });
-          const btnRow = document.createElement('div');
-          btnRow.className = 'fav-btn-row';
-          btnRow.appendChild(editBtn);
-          const deleteBtn = document.createElement('button');
-          deleteBtn.className = 'delete-btn';
-          deleteBtn.type = 'button';
-          deleteBtn.textContent = '削除';
-          deleteBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            deleteFavoriteEvent(ev, deleteBtn);
-          });
-          btnRow.appendChild(deleteBtn);
-          li.appendChild(btnRow);
           li.addEventListener('click', () => {
             monthPickerModal.classList.remove('open');
             openEventEditor(ev);
