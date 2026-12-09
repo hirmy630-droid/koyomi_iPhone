@@ -2646,6 +2646,7 @@
       }
 
       let extending = false;
+      let lastExtendAt = 0; // cooldown so one flick cannot fly years
       let scrollTicking = false;
       scrollWrap.addEventListener('scroll', () => {
         if (scrollTicking) return;
@@ -2668,7 +2669,7 @@
             }
           }
 
-          if (extending) return;
+          if (extending || Date.now() - lastExtendAt < 1000) return;
 
           // Prepend earlier months seamlessly without rebuilding container
           if (scrollWrap.scrollTop < 400) {
@@ -2700,10 +2701,11 @@
               state.monthOffsets.splice(state.monthOffsets.length - removeCount, removeCount);
             }
             extending = false;
+            lastExtendAt = Date.now();
           }
 
           // Append future months seamlessly without rebuilding container
-          if (scrollWrap.scrollHeight - scrollWrap.scrollTop - scrollWrap.clientHeight < 400) {
+          else if (scrollWrap.scrollHeight - scrollWrap.scrollTop - scrollWrap.clientHeight < 400) {
             extending = true;
             const lastOff = state.monthOffsets[state.monthOffsets.length - 1];
             const newOffsets = [lastOff + 1, lastOff + 2, lastOff + 3];
@@ -2727,6 +2729,7 @@
               scrollWrap.scrollTop = Math.max(0, scrollWrap.scrollTop - removedHeight);
             }
             extending = false;
+            lastExtendAt = Date.now();
           }
         });
       }, { passive: true });
@@ -3678,6 +3681,7 @@
       }
 
       let extending = false;
+      let lastExtendAt = 0; // cooldown so one flick cannot fly years
       let scrollTicking = false;
       wrap.addEventListener('scroll', () => {
         if (scrollTicking) return;
@@ -3706,7 +3710,7 @@
             updateEventsInDOM();
           }
 
-          if (extending) return;
+          if (extending || Date.now() - lastExtendAt < 1000) return;
 
           // Prepend earlier 3 months seamlessly without interrupting scroll
           if (wrap.scrollTop < 400) {
@@ -3738,10 +3742,11 @@
               state.monthOffsets.splice(state.monthOffsets.length - removeCount, removeCount);
             }
             extending = false;
+            lastExtendAt = Date.now();
           }
 
           // Append next 3 months seamlessly without interrupting scroll
-          if (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 400) {
+          else if (wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 400) {
             extending = true;
             const lastOff = state.monthOffsets[state.monthOffsets.length - 1];
             const newOffsets = [lastOff + 1, lastOff + 2, lastOff + 3];
@@ -3765,6 +3770,7 @@
               wrap.scrollTop = Math.max(0, wrap.scrollTop - removedHeight);
             }
             extending = false;
+            lastExtendAt = Date.now();
           }
         });
       }, { passive: true });
