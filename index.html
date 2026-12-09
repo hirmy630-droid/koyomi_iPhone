@@ -498,12 +498,19 @@
     .month-picker-item.fav-item {
       flex-direction: column;
       align-items: stretch;
-      gap: 6px;
+      gap: 3px;
+      padding: 5px 8px;
+      line-height: 1.25;
     }
     .fav-btn-row {
       display: flex;
       justify-content: flex-end;
       gap: 6px;
+    }
+    .fav-btn-row .edit-btn,
+    .fav-btn-row .delete-btn {
+      padding: 3px 12px;
+      font-size: 14px;
     }
     .month-picker-item.is-active { background: var(--today-bg); }
     .month-picker-note { font-size: 13px; color: var(--text-sub); }
