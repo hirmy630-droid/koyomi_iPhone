@@ -494,6 +494,17 @@
       cursor: pointer;
     }
     .month-picker-item.is-current { color: var(--accent); font-weight: 700; }
+    /* Favorites: title on row 1, edit/delete buttons on row 2 */
+    .month-picker-item.fav-item {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+    }
+    .fav-btn-row {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+    }
     .month-picker-item.is-active { background: var(--today-bg); }
     .month-picker-note { font-size: 13px; color: var(--text-sub); }
     .month-event-left {
@@ -3955,7 +3966,7 @@
       }
       items.forEach((ev) => {
         const li = document.createElement('li');
-        li.className = 'month-picker-item';
+        li.className = 'month-picker-item fav-item';
         const left = document.createElement('span');
         left.className = 'month-event-left';
         const dateSpan = document.createElement('span');
@@ -3978,23 +3989,24 @@
           editBtn.className = 'edit-btn';
           editBtn.type = 'button';
           editBtn.textContent = '編集';
-          editBtn.style.marginLeft = 'auto';
           editBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             monthPickerModal.classList.remove('open');
             openEventEditor(ev);
           });
-          li.appendChild(editBtn);
+          const btnRow = document.createElement('div');
+          btnRow.className = 'fav-btn-row';
+          btnRow.appendChild(editBtn);
           const deleteBtn = document.createElement('button');
           deleteBtn.className = 'delete-btn';
           deleteBtn.type = 'button';
           deleteBtn.textContent = '削除';
-          deleteBtn.style.marginLeft = '6px';
           deleteBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             deleteFavoriteEvent(ev, deleteBtn);
           });
-          li.appendChild(deleteBtn);
+          btnRow.appendChild(deleteBtn);
+          li.appendChild(btnRow);
           li.addEventListener('click', () => {
             monthPickerModal.classList.remove('open');
             openEventEditor(ev);
