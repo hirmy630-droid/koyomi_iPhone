@@ -1875,6 +1875,23 @@
           }
         });
       });
+      // Drop records whose month has been fetched but whose event is
+      // gone or no longer starred (deleted/unstarred by someone else).
+      const activeIds = getAllActiveCalendarIds();
+      const starKeysByMonth = {};
+      Object.keys(state.eventsByMonth).forEach((mk) => {
+        starKeysByMonth[mk] = new Set(state.eventsByMonth[mk]
+          .filter((ev) => ev.title.startsWith('⭐️') || ev.title.startsWith('⭐'))
+          .map((ev) => ev.eventKey));
+      });
+      Object.keys(map).forEach((key) => {
+        const f = map[key];
+        const mk = (f.date || '').slice(0, 7);
+        if (state.fetchedMonths.has(mk) && activeIds.includes(f.calId) &&
+            starKeysByMonth[mk] && !starKeysByMonth[mk].has(key)) {
+          delete map[key];
+        }
+      });
       saveFavorites(Object.values(map));
     }
     function persistEventsCache() {
