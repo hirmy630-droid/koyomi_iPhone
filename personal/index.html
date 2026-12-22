@@ -1444,6 +1444,124 @@
     #eventEditorModal .editor-actions { margin-top: 10px; }
     #eventEditorModal .action-btn { padding: 8px 12px; }
 
+
+    /* ===== Search filters / templates / undo toast / print ===== */
+    .search-filters {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 6px;
+    }
+    .search-filter-select {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      color: var(--text);
+      font-size: 15px;
+    }
+    .search-fav-label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 15px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .search-fav-label input { width: 20px; height: 20px; }
+    .template-row {
+      display: flex;
+      gap: 8px;
+      margin: 6px 0 2px;
+    }
+    .template-btn {
+      flex: 1;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--surface-elevated);
+      color: var(--text);
+    }
+    .template-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 6px;
+      cursor: pointer;
+      background: var(--surface-elevated);
+    }
+    .template-item-main { flex: 1; min-width: 0; }
+    .template-item-name { font-weight: 700; overflow-wrap: anywhere; }
+    .template-item-sub { font-size: 13px; opacity: 0.75; overflow-wrap: anywhere; }
+    .template-del-btn {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 13px;
+      cursor: pointer;
+      background: transparent;
+      color: var(--text);
+      flex-shrink: 0;
+    }
+    .undo-toast {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      bottom: calc(env(safe-area-inset-bottom, 0px) * 0.3 + 76px);
+      display: none;
+      align-items: center;
+      gap: 14px;
+      max-width: calc(100vw - 32px);
+      padding: 11px 16px;
+      border-radius: 14px;
+      background: rgba(30, 30, 34, 0.94);
+      color: #ffffff;
+      font-size: 15px;
+      z-index: 90;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+      transition: transform 0.2s ease;
+    }
+    .undo-toast.open { display: flex; transform: translateX(-50%) translateY(0); }
+    .undo-toast button {
+      border: none;
+      background: transparent;
+      color: #7cc4ff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 2px 0;
+      white-space: nowrap;
+    }
+    #printArea { display: none; }
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      body > *:not(#printArea) { display: none !important; }
+      #printArea { display: block !important; color: #000; background: #fff; }
+      #printArea h1 { font-size: 20px; margin: 0 0 8px; }
+      #printArea table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      #printArea th, #printArea td {
+        border: 1px solid #999;
+        vertical-align: top;
+        padding: 3px 4px;
+        font-size: 10px;
+        line-height: 1.35;
+      }
+      #printArea th { text-align: center; font-size: 11px; background: #eee; }
+      #printArea .p-date { font-weight: 700; font-size: 12px; }
+      #printArea .p-holiday { color: #c00; font-size: 9px; }
+      #printArea .p-ev { overflow-wrap: anywhere; }
+      #printArea .p-sun { color: #c00; }
+      #printArea .p-sat { color: #06c; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .flip-inner {
         transition: none;
@@ -1463,6 +1581,12 @@
       <div class="search-bar">
         <input class="search-input" id="searchInput" type="search" placeholder="予定を検索（2014/9/1 で日付移動）" autocomplete="off">
         <button class="search-close-btn" id="searchCloseBtn" type="button">閉じる</button>
+      </div>
+      <div class="search-filters">
+        <select class="search-filter-select" id="searchCalendarSelect" aria-label="カレンダーで絞り込み">
+          <option value="">すべてのカレンダー</option>
+        </select>
+        <label class="search-fav-label"><input type="checkbox" id="searchFavOnlyInput"> ⭐️のみ</label>
       </div>
       <div class="search-results" id="searchResults"></div>
     </div>
@@ -1524,6 +1648,10 @@
       <div id="editorCalendarSelectWrap" style="display:none;">
         <label class="editor-label" for="editorCalendarSelect">カレンダー</label>
         <select class="text-input" id="editorCalendarSelect"></select>
+      </div>
+      <div class="template-row">
+        <button class="template-btn" id="editorTemplateBtn" type="button">テンプレートから入力</button>
+        <button class="template-btn" id="editorTemplateSaveBtn" type="button">今の内容をテンプレート保存</button>
       </div>
       <div class="status-note" id="editorRecurringNote" style="display:none;">繰り返し予定です。変更・削除はこの回だけに適用されます。</div>
 
@@ -1741,8 +1869,42 @@
         </details>
       </div>
 
+      <div class="setting-group">
+        <div class="setting-head-row">
+          <span class="setting-label">印刷・設定の移行</span>
+        </div>
+        <div class="btn-row">
+          <button class="action-btn" id="printMonthBtn" type="button">表示中の月を印刷／PDF</button>
+        </div>
+        <div class="btn-row" style="margin-top:8px;">
+          <button class="action-btn" id="exportSettingsBtn" type="button">設定を書き出す</button>
+          <button class="action-btn" id="importSettingsBtn" type="button">設定を読み込む</button>
+        </div>
+        <input type="file" id="importSettingsFile" accept="application/json,.json" style="display:none;">
+        <div class="status-note">書き出しファイルにはGAS中継URLと合言葉も含まれます。他の人に渡さないでください。iPhone版・iPad版・個人用の間でも読み込めます。</div>
+        <div class="status-note">キーボード操作：T＝今日、←→＝月移動、N＝新規作成、/＝検索、P＝印刷、Esc＝閉じる</div>
+      </div>
+
     </div>
   </div>
+
+  <!-- Template Picker Modal -->
+  <div class="modal-backdrop" id="templateModal">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="テンプレート">
+      <div class="modal-header">
+        <h2 class="modal-title">テンプレート</h2>
+        <button class="close-btn" id="closeTemplateBtn" type="button">閉じる</button>
+      </div>
+      <div id="templateList"></div>
+    </div>
+  </div>
+
+  <div class="undo-toast" id="undoToast" role="status">
+    <span id="undoToastText"></span>
+    <button id="undoToastBtn" type="button">元に戻す</button>
+  </div>
+
+  <div id="printArea"></div>
 
   <script>
     localStorage.removeItem('cal_personal_sample_events'); // removed test feature
@@ -1768,7 +1930,8 @@
       newEventDefault: 'cal_personal_new_event_default',
       newEventStartTime: 'cal_personal_new_event_start_time',
       newEventEndTime: 'cal_personal_new_event_end_time',
-      favorites: 'cal_personal_favorites'
+      favorites: 'cal_personal_favorites',
+      templates: 'cal_personal_templates'
     };
 
     const DEFAULT_FONTS = {
@@ -1946,6 +2109,21 @@
     const searchInput = document.getElementById('searchInput');
     const searchCloseBtn = document.getElementById('searchCloseBtn');
     const searchResults = document.getElementById('searchResults');
+    const searchCalendarSelect = document.getElementById('searchCalendarSelect');
+    const searchFavOnlyInput = document.getElementById('searchFavOnlyInput');
+    const editorTemplateBtn = document.getElementById('editorTemplateBtn');
+    const editorTemplateSaveBtn = document.getElementById('editorTemplateSaveBtn');
+    const templateModal = document.getElementById('templateModal');
+    const templateList = document.getElementById('templateList');
+    const closeTemplateBtn = document.getElementById('closeTemplateBtn');
+    const undoToast = document.getElementById('undoToast');
+    const undoToastText = document.getElementById('undoToastText');
+    const undoToastBtn = document.getElementById('undoToastBtn');
+    const printMonthBtn = document.getElementById('printMonthBtn');
+    const exportSettingsBtn = document.getElementById('exportSettingsBtn');
+    const importSettingsBtn = document.getElementById('importSettingsBtn');
+    const importSettingsFile = document.getElementById('importSettingsFile');
+    const printArea = document.getElementById('printArea');
     const flipStage = document.getElementById('flipStage');
     const flipInner = document.getElementById('flipInner');
     const calendarContainer = document.getElementById('calendarContainer');
@@ -2145,7 +2323,9 @@
     function runSearch() {
       const q = searchInput.value.trim().toLowerCase();
       searchResults.innerHTML = '';
-      if (!q) return;
+      const calFilter = searchCalendarSelect.value;
+      const favOnly = searchFavOnlyInput.checked;
+      if (!q && !calFilter && !favOnly) return;
       const jump = parseSearchDate(searchInput.value);
       if (jump) {
         const btn = document.createElement('button');
@@ -2169,9 +2349,11 @@
       Object.keys(state.eventsByMonth).sort().forEach((mk) => {
         state.eventsByMonth[mk].forEach((ev) => {
           if (activeIds.length > 0 && !activeIds.includes(ev.calId)) return;
+          if (calFilter && ev.calId !== calFilter) return;
+          if (favOnly && !(ev.title.startsWith('⭐️') || ev.title.startsWith('⭐'))) return;
           if (seen.has(ev.eventKey)) return;
           const title = (ev.title || '').replace(/^⭐️?\s*/, '');
-          if (!title.toLowerCase().includes(q) &&
+          if (q && !title.toLowerCase().includes(q) &&
               !(ev.description || '').toLowerCase().includes(q)) return;
           seen.add(ev.eventKey);
           hits.push(ev);
@@ -2223,6 +2405,7 @@
     }
 
     function openSearch() {
+      fillSearchCalendarOptions();
       searchWrap.classList.add('open');
       searchInput.focus();
       runSearch();
@@ -3170,6 +3353,15 @@
       }
       const targetCalendarId = creatingEvent ? editorCalendarSelect.value : editingEvent.calId;
       if (!targetCalendarId) { editorStatusText.textContent = 'カレンダーを選んでください。'; return; }
+      if (!allDay) {
+        const overlap = findOverlap(startDate, editorStartTimeInput.value,
+          endDate, editorEndTimeInput.value,
+          editingEvent ? editingEvent.eventId : null);
+        if (overlap && !confirm(
+            `「${overlap.title}」（${overlap.date} ${formatMinutes(overlap.startMinutes)}〜${formatMinutes(overlap.endMinutes)}）と重なっています。\nこのまま${creatingEvent ? '作成' : '保存'}しますか？`)) {
+          return;
+        }
+      }
       editorBusy = true;
       editorSaveBtn.disabled = true;
       editorDeleteBtn.disabled = true;
@@ -3352,9 +3544,11 @@
       if (btn) btn.disabled = true;
       showBusyOverlay('削除中...');
       try {
+        const deletedSnapshot = snapshotEvent(ev);
         await deleteEventById(ev.calId, ev.eventId);
         saveFavorites(loadFavorites().filter((f) => f.eventId !== ev.eventId));
         afterEventChanged();
+        showUndoToast(deletedSnapshot);
       } catch (e) {
         const m = /^http (\d+)$/.exec(e && e.message || '');
         if (m) {
@@ -3381,9 +3575,11 @@
       editorStatusText.textContent = '削除中...';
       showBusyOverlay('削除中...');
       try {
+        const deletedSnapshot = snapshotEvent(editingEvent);
         await deleteEventById(editingEvent.calId, editingEvent.eventId);
         saveFavorites(loadFavorites().filter((f) => f.eventId !== editingEvent.eventId));
         afterEventChanged();
+        showUndoToast(deletedSnapshot);
       } catch (e) {
         const m = /^http (\d+)$/.exec(e && e.message || '');
         if (m) {
@@ -4354,6 +4550,434 @@
       suppressClickUntil = Date.now() + 500;
       goToday();
     });
+
+
+    // ===== Undo delete / overlap warning / templates / search filters /
+    // keyboard shortcuts / settings export-import / print (2026-12-23) =====
+
+    // --- Undo delete: recreate from the loaded snapshot (title, memo,
+    // dates). A recurring occurrence comes back as a single event. ---
+    let undoSnapshot = null;
+    let undoTimer = null;
+    let undoBusy = false;
+    function snapshotEvent(ev) {
+      if (!ev) return null;
+      return {
+        calId: ev.calId,
+        title: ev.title,
+        description: ev.description || '',
+        isAllDay: !!ev.isAllDay,
+        startRaw: ev.startRaw,
+        endRaw: ev.endRaw,
+        recurring: !!ev.recurringEventId,
+        undoId: newClientEventId()
+      };
+    }
+    function showUndoToast(snapshot) {
+      if (!snapshot) return;
+      undoSnapshot = snapshot;
+      undoToastText.textContent = `「${snapshot.title}」を削除しました`;
+      undoToastBtn.disabled = false;
+      undoToast.classList.add('open');
+      if (undoTimer) clearTimeout(undoTimer);
+      undoTimer = setTimeout(hideUndoToast, 10000);
+    }
+    function hideUndoToast() {
+      undoToast.classList.remove('open');
+      undoSnapshot = null;
+      if (undoTimer) { clearTimeout(undoTimer); undoTimer = null; }
+    }
+    async function undoDelete() {
+      if (!undoSnapshot || undoBusy) return;
+      const snap = undoSnapshot;
+      undoBusy = true;
+      undoToastBtn.disabled = true;
+      undoToastText.textContent = '戻しています...';
+      try {
+        if (!(await ensureWriteConsent())) throw new Error('auth');
+        const timeZone = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Asia/Tokyo';
+        const resource = {
+          id: snap.undoId,
+          summary: snap.title,
+          description: snap.description,
+          start: snap.isAllDay ? { date: snap.startRaw } : { dateTime: snap.startRaw, timeZone },
+          end: snap.isAllDay ? { date: snap.endRaw } : { dateTime: snap.endRaw, timeZone }
+        };
+        try {
+          if (useGas()) {
+            await gasRequest('createEvent', { calendarId: snap.calId, resource });
+          } else {
+            const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(snap.calId)}/events`;
+            const res = await fetch(url, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${state.accessToken}`, 'Content-Type': 'application/json' },
+              body: JSON.stringify(resource)
+            });
+            if (!res.ok) throw new Error('http ' + res.status);
+          }
+        } catch (createErr) {
+          let verified = false;
+          try {
+            const item = await fetchEventResource(snap.calId, snap.undoId);
+            verified = !!(item && item.status !== 'cancelled');
+          } catch (verifyErr) { verified = false; }
+          if (!verified) throw createErr;
+        }
+        hideUndoToast();
+        state.fetchedMonths.clear();
+        state.fetchedAt = {};
+        syncStatus.textContent = '予定を更新中...';
+        refreshEvents(true);
+      } catch (e) {
+        undoToastText.textContent = '戻せませんでした。もう一度お試しください。';
+        undoToastBtn.disabled = false;
+        if (undoTimer) clearTimeout(undoTimer);
+        undoTimer = setTimeout(hideUndoToast, 10000);
+      } finally {
+        undoBusy = false;
+      }
+    }
+    undoToastBtn.addEventListener('click', undoDelete);
+
+    // --- Overlap warning (timed events only, loaded data, no extra fetch) ---
+    function findOverlap(startDate, startTime, endDate, endTime, excludeEventId) {
+      const startMs = new Date(`${startDate}T${startTime}:00`).getTime();
+      const endMs = new Date(`${endDate}T${endTime}:00`).getTime();
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+      const seen = new Set();
+      let best = null;
+      Object.keys(state.eventsByMonth).forEach((mk) => {
+        state.eventsByMonth[mk].forEach((ev) => {
+          if (ev.isAllDay || !ev.eventId) return;
+          if (excludeEventId && ev.eventId === excludeEventId) return;
+          if (seen.has(ev.eventKey)) return;
+          seen.add(ev.eventKey);
+          const evStart = new Date(ev.startRaw).getTime();
+          const evEnd = new Date(ev.endRaw).getTime();
+          if (!Number.isFinite(evStart) || !Number.isFinite(evEnd)) return;
+          if (evStart < endMs && startMs < evEnd) {
+            if (!best || evStart < best._startMs) best = { ...ev, _startMs: evStart, _endMs: evEnd };
+          }
+        });
+      });
+      return best;
+    }
+
+    // --- Templates (stored on this device only) ---
+    function loadTemplates() {
+      const v = safeParseJSON(localStorage.getItem(STORAGE_KEYS.templates), []);
+      return Array.isArray(v) ? v.filter((t) => t && typeof t.title === 'string') : [];
+    }
+    function saveTemplates(list) {
+      try { localStorage.setItem(STORAGE_KEYS.templates, JSON.stringify(list)); } catch (e) {}
+    }
+    function renderTemplateList() {
+      const list = loadTemplates();
+      templateList.innerHTML = '';
+      if (list.length === 0) {
+        const note = document.createElement('div');
+        note.className = 'status-note';
+        note.textContent = 'テンプレートはまだありません。編集画面の「今の内容をテンプレート保存」で登録できます。';
+        templateList.appendChild(note);
+        return;
+      }
+      list.forEach((tpl, idx) => {
+        const item = document.createElement('div');
+        item.className = 'template-item';
+        const main = document.createElement('div');
+        main.className = 'template-item-main';
+        const name = document.createElement('div');
+        name.className = 'template-item-name';
+        name.textContent = tpl.name || tpl.title;
+        const sub = document.createElement('div');
+        sub.className = 'template-item-sub';
+        const cal = state.calendars.find((c) => c.id === tpl.calId);
+        const timeLabel = tpl.allDay ? '終日' : `${tpl.startTime || ''}〜${tpl.endTime || ''}`;
+        sub.textContent = [tpl.title, timeLabel, cal ? (cal.summary || '') : '']
+          .filter(Boolean).join(' / ');
+        main.appendChild(name);
+        main.appendChild(sub);
+        const del = document.createElement('button');
+        del.className = 'template-del-btn';
+        del.type = 'button';
+        del.textContent = '削除';
+        del.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!confirm(`テンプレート「${tpl.name || tpl.title}」を削除しますか？`)) return;
+          const cur = loadTemplates();
+          cur.splice(idx, 1);
+          saveTemplates(cur);
+          renderTemplateList();
+        });
+        item.appendChild(main);
+        item.appendChild(del);
+        item.addEventListener('click', () => {
+          applyTemplate(tpl);
+          templateModal.classList.remove('open');
+        });
+        templateList.appendChild(item);
+      });
+    }
+    function applyTemplate(tpl) {
+      editorTitleInput.value = tpl.title || '';
+      editorMemoInput.value = tpl.memo || '';
+      editorFavoriteInput.checked = !!tpl.favorite;
+      editorAllDayInput.checked = !!tpl.allDay;
+      if (tpl.calId && [...editorCalendarSelect.options].some((o) => o.value === tpl.calId)) {
+        editorCalendarSelect.value = tpl.calId;
+      }
+      if (!tpl.allDay) {
+        if (tpl.startTime) editorStartTimeInput.value = tpl.startTime;
+        if (tpl.endTime) editorEndTimeInput.value = tpl.endTime;
+      }
+      const days = Number.isInteger(tpl.durationDays) ? tpl.durationDays : 0;
+      if (editorStartDateInput.value) {
+        editorEndDateInput.value = shiftDateStr(editorStartDateInput.value, Math.max(0, days));
+      }
+      syncEditorAllDay();
+      editorStatusText.textContent = '';
+    }
+    editorTemplateBtn.addEventListener('click', () => {
+      renderTemplateList();
+      templateModal.classList.add('open');
+    });
+    closeTemplateBtn.addEventListener('click', () => templateModal.classList.remove('open'));
+    templateModal.addEventListener('click', (e) => {
+      if (e.target === templateModal) templateModal.classList.remove('open');
+    });
+    editorTemplateSaveBtn.addEventListener('click', () => {
+      const title = editorTitleInput.value.trim();
+      if (!title) {
+        editorStatusText.textContent = 'テンプレート保存にはタイトルを入力してください。';
+        return;
+      }
+      const name = prompt('テンプレート名', title);
+      if (name === null) return;
+      const startDate = editorStartDateInput.value;
+      const endDate = editorEndDateInput.value;
+      let durationDays = 0;
+      if (startDate && endDate) {
+        durationDays = Math.round(
+          (new Date(endDate + 'T00:00:00') - new Date(startDate + 'T00:00:00')) / 86400000);
+      }
+      const tpl = {
+        name: name.trim() || title,
+        title,
+        memo: editorMemoInput.value,
+        calId: editorCalendarSelect.value || '',
+        favorite: editorFavoriteInput.checked,
+        allDay: editorAllDayInput.checked,
+        startTime: editorStartTimeInput.value || '',
+        endTime: editorEndTimeInput.value || '',
+        durationDays: Math.max(0, durationDays)
+      };
+      const list = loadTemplates();
+      const existing = list.findIndex((t) => (t.name || t.title) === tpl.name);
+      if (existing >= 0) {
+        if (!confirm(`同じ名前のテンプレートがあります。上書きしますか？`)) return;
+        list[existing] = tpl;
+      } else {
+        list.push(tpl);
+      }
+      saveTemplates(list);
+      editorStatusText.textContent = `テンプレート「${tpl.name}」を保存しました。`;
+    });
+
+    // --- Search filters ---
+    function fillSearchCalendarOptions() {
+      const activeIds = getAllActiveCalendarIds();
+      const list = state.calendars.filter(
+        (c) => activeIds.length === 0 || activeIds.includes(c.id));
+      const current = searchCalendarSelect.value;
+      searchCalendarSelect.innerHTML = '';
+      const all = document.createElement('option');
+      all.value = '';
+      all.textContent = 'すべてのカレンダー';
+      searchCalendarSelect.appendChild(all);
+      list.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = c.summary || c.id;
+        searchCalendarSelect.appendChild(opt);
+      });
+      if (current && list.some((c) => c.id === current)) {
+        searchCalendarSelect.value = current;
+      }
+    }
+    searchCalendarSelect.addEventListener('change', runSearch);
+    searchFavOnlyInput.addEventListener('change', runSearch);
+
+    // --- Keyboard shortcuts (Mac / iPad) ---
+    function scrollToMonthOffset(offset) {
+      const now = new Date();
+      const target = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      const isSchedule = state.viewMode === 'schedule';
+      const wrap = document.getElementById(isSchedule ? 'scheduleGridWrap' : 'verticalMonthsScroll');
+      const block = wrap && wrap.querySelector(
+        isSchedule
+          ? `.sched-month-block[data-offset="${offset}"]`
+          : `.month-section[data-offset="${offset}"]`);
+      if (wrap && block) {
+        state.activeYear = target.getFullYear();
+        state.activeMonth = target.getMonth();
+        state.activeMonthOffset = offset;
+        wrap.scrollTo?.({ top: block.offsetTop, behavior: 'smooth' });
+      } else {
+        jumpToDate(target.getFullYear(), target.getMonth(), 1);
+      }
+    }
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (templateModal.classList.contains('open')) templateModal.classList.remove('open');
+        else if (eventEditorModal.classList.contains('open')) closeEventEditor();
+        else if (dayDetailModal.classList.contains('open')) dayDetailModal.classList.remove('open');
+        else if (monthPickerModal.classList.contains('open')) monthPickerModal.classList.remove('open');
+        else if (settingsModal.classList.contains('open')) settingsModal.classList.remove('open');
+        else if (searchWrap.classList.contains('open')) closeSearch();
+        return;
+      }
+      const t = e.target;
+      const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' ||
+        t.tagName === 'SELECT' || t.isContentEditable);
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector('.modal-backdrop.open')) return;
+      const k = (e.key || '').toLowerCase();
+      if (k === 't') { e.preventDefault(); goToday(); }
+      else if (k === 'n') {
+        e.preventDefault();
+        const now = new Date();
+        openNewEventEditor(now.getFullYear(), now.getMonth(), now.getDate());
+      }
+      else if (e.key === '/') { e.preventDefault(); openSearch(); }
+      else if (k === 'p') { e.preventDefault(); printCurrentMonth(); }
+      else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        scrollToMonthOffset(state.activeMonthOffset - 1);
+      }
+      else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        scrollToMonthOffset(state.activeMonthOffset + 1);
+      }
+    });
+
+    // --- Settings export / import (key names, so variants can share) ---
+    const EXPORT_SETTING_NAMES = [
+      'theme', 'viewMode', 'normalCalendars', 'normalCalendarsInitialized',
+      'scheduleCalendars', 'calendarsMeta', 'fontSizes', 'newEventDefault',
+      'newEventStartTime', 'newEventEndTime', 'gasUrl', 'gasKey', 'clientId',
+      'favorites', 'templates'
+    ];
+    exportSettingsBtn.addEventListener('click', () => {
+      if (!confirm('設定をファイルに書き出します。\nGAS中継URLと合言葉も含まれます。保存先にご注意ください。')) return;
+      const settings = {};
+      EXPORT_SETTING_NAMES.forEach((name) => {
+        const v = localStorage.getItem(STORAGE_KEYS[name]);
+        if (v !== null) settings[name] = v;
+      });
+      const payload = {
+        app: 'koyomi',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        settings
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)],
+        { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const now = new Date();
+      a.href = url;
+      a.download = `koyomi-settings-${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    });
+    importSettingsBtn.addEventListener('click', () => importSettingsFile.click());
+    importSettingsFile.addEventListener('change', () => {
+      const file = importSettingsFile.files && importSettingsFile.files[0];
+      importSettingsFile.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        let payload;
+        try { payload = JSON.parse(String(reader.result || '')); }
+        catch (e) { alert('設定ファイルとして読み込めませんでした。'); return; }
+        if (!payload || payload.app !== 'koyomi' ||
+            !payload.settings || typeof payload.settings !== 'object') {
+          alert('koyomiの設定ファイルではありません。');
+          return;
+        }
+        if (!confirm('現在の設定を、ファイルの内容で上書きしますか？\n（カレンダー選択・文字サイズ・GAS中継・お気に入り・テンプレートなど）')) return;
+        EXPORT_SETTING_NAMES.forEach((name) => {
+          const v = payload.settings[name];
+          if (typeof v === 'string') localStorage.setItem(STORAGE_KEYS[name], v);
+        });
+        alert('設定を読み込みました。アプリを再読み込みします。');
+        location.reload();
+      };
+      reader.onerror = () => alert('ファイルを読めませんでした。');
+      reader.readAsText(file);
+    });
+
+    // --- Print / PDF the displayed month ---
+    function escapeHtmlText(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+    function printCurrentMonth() {
+      const now = new Date();
+      const target = new Date(now.getFullYear(), now.getMonth() + state.activeMonthOffset, 1);
+      const year = target.getFullYear();
+      const month0 = target.getMonth();
+      const monthKey = `${year}-${pad2(month0 + 1)}`;
+      const activeIds = getAllActiveCalendarIds();
+      const seen = new Set();
+      const byDay = {};
+      (state.eventsByMonth[monthKey] || []).forEach((ev) => {
+        if (activeIds.length > 0 && !activeIds.includes(ev.calId)) return;
+        if (seen.has(ev.eventKey)) return;
+        seen.add(ev.eventKey);
+        if (!byDay[ev.day]) byDay[ev.day] = [];
+        byDay[ev.day].push(ev);
+      });
+      Object.values(byDay).forEach((list) => list.sort((a, b) =>
+        (a.isAllDay === b.isAllDay ? 0 : a.isAllDay ? -1 : 1) ||
+        (a.startMinutes - b.startMinutes) || a.title.localeCompare(b.title)));
+      const holidays = getJapaneseHolidays(year);
+      const firstDow = new Date(year, month0, 1).getDay();
+      const daysInMonth = new Date(year, month0 + 1, 0).getDate();
+      let html = `<h1>${year}年${month0 + 1}月</h1><table><tr>`;
+      WEEKDAYS.forEach((w, i) => {
+        html += `<th class="${i === 0 ? 'p-sun' : i === 6 ? 'p-sat' : ''}">${w}</th>`;
+      });
+      html += '</tr>';
+      let day = 1 - firstDow;
+      while (day <= daysInMonth) {
+        html += '<tr>';
+        for (let col = 0; col < 7; col++, day++) {
+          if (day < 1 || day > daysInMonth) { html += '<td></td>'; continue; }
+          const dateKey = `${year}-${pad2(month0 + 1)}-${pad2(day)}`;
+          const dow = new Date(year, month0, day).getDay();
+          const dateCls = dow === 0 || holidays[dateKey] ? 'p-sun' : dow === 6 ? 'p-sat' : '';
+          html += `<td><span class="p-date ${dateCls}">${day}</span>`;
+          if (holidays[dateKey]) {
+            html += ` <span class="p-holiday">${escapeHtmlText(holidays[dateKey])}</span>`;
+          }
+          (byDay[day] || []).forEach((ev) => {
+            const time = ev.isAllDay || ev.startMinutes < 0
+              ? '' : formatMinutes(ev.startMinutes) + ' ';
+            html += `<div class="p-ev">${escapeHtmlText(time + ev.title)}</div>`;
+          });
+          html += '</td>';
+        }
+        html += '</tr>';
+      }
+      html += '</table>';
+      printArea.innerHTML = html;
+      window.print();
+    }
+    printMonthBtn.addEventListener('click', printCurrentMonth);
 
     // Dock Controls
     todayBtn.addEventListener('click', goToday);
