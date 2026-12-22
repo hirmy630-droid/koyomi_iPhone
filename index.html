@@ -493,7 +493,6 @@
       border-bottom: 1px solid var(--border);
       cursor: pointer;
     }
-    .month-picker-item.is-current { color: var(--accent); font-weight: 700; }
     /* Favorites: title on row 1, edit/delete buttons on row 2 */
     .month-picker-item.fav-item {
       flex-direction: column;
@@ -531,8 +530,6 @@
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
-    .month-picker-item.is-active { background: var(--today-bg); }
-    .month-picker-note { font-size: 13px; color: var(--text-sub); }
     .month-event-left {
       display: flex;
       align-items: baseline;
@@ -4598,7 +4595,7 @@
         const timeZone = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'Asia/Tokyo';
         const resource = {
           id: snap.undoId,
-          summary: snap.title,
+          summary: snap.title === '(タイトルなし)' ? '' : snap.title,
           description: snap.description,
           start: snap.isAllDay ? { date: snap.startRaw } : { dateTime: snap.startRaw, timeZone },
           end: snap.isAllDay ? { date: snap.endRaw } : { dateTime: snap.endRaw, timeZone }
@@ -4644,11 +4641,13 @@
       const startMs = new Date(`${startDate}T${startTime}:00`).getTime();
       const endMs = new Date(`${endDate}T${endTime}:00`).getTime();
       if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+      const activeIds = getAllActiveCalendarIds();
       const seen = new Set();
       let best = null;
       Object.keys(state.eventsByMonth).forEach((mk) => {
         state.eventsByMonth[mk].forEach((ev) => {
           if (ev.isAllDay || !ev.eventId) return;
+          if (activeIds.length > 0 && !activeIds.includes(ev.calId)) return;
           if (excludeEventId && ev.eventId === excludeEventId) return;
           if (seen.has(ev.eventKey)) return;
           seen.add(ev.eventKey);
@@ -4841,6 +4840,7 @@
         t.tagName === 'SELECT' || t.isContentEditable);
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (document.querySelector('.modal-backdrop.open')) return;
+      if (searchWrap.classList.contains('open')) return;
       const k = (e.key || '').toLowerCase();
       if (k === 't') { e.preventDefault(); goToday(); }
       else if (k === 'n') {
@@ -4867,7 +4867,7 @@
       'newEventStartTime', 'newEventEndTime', 'gasUrl', 'gasKey', 'clientId',
       'favorites', 'templates'
     ];
-    exportSettingsBtn.addEventListener('click', () => {
+    exportSettingsBtn.addEventListener('click', async () => {
       if (!confirm('設定をファイルに書き出します。\nGAS中継URLと合言葉も含まれます。保存先にご注意ください。')) return;
       const settings = {};
       EXPORT_SETTING_NAMES.forEach((name) => {
@@ -4880,13 +4880,26 @@
         exportedAt: new Date().toISOString(),
         settings
       };
+      const now = new Date();
+      const fileName = `koyomi-settings-${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}.json`;
       const blob = new Blob([JSON.stringify(payload, null, 2)],
         { type: 'application/json' });
+      if (navigator.canShare && window.File) {
+        const file = new File([blob], fileName, { type: 'application/json' });
+        if (navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: fileName });
+            return;
+          } catch (e) {
+            if (e && e.name === 'AbortError') return;
+            // fall through to download
+          }
+        }
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const now = new Date();
       a.href = url;
-      a.download = `koyomi-settings-${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}.json`;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -4897,6 +4910,10 @@
       const file = importSettingsFile.files && importSettingsFile.files[0];
       importSettingsFile.value = '';
       if (!file) return;
+      if (file.size > 1024 * 1024) {
+        alert('ファイルが大きすぎます。koyomiの設定ファイルを選んでください。');
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => {
         let payload;
@@ -4925,12 +4942,21 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
     }
-    function printCurrentMonth() {
+    async function printCurrentMonth() {
       const now = new Date();
       const target = new Date(now.getFullYear(), now.getMonth() + state.activeMonthOffset, 1);
       const year = target.getFullYear();
       const month0 = target.getMonth();
       const monthKey = `${year}-${pad2(month0 + 1)}`;
+      if (!state.fetchedMonths.has(monthKey) &&
+          (useGas() || state.accessToken)) {
+        syncStatus.textContent = '印刷用に予定を読み込み中...';
+        try {
+          const ok = await fetchMonthsEvents([{ year, month0 }], true);
+          if (ok) updateEventsInDOM();
+        } catch (e) { /* print with whatever is loaded */ }
+        syncStatus.textContent = '';
+      }
       const activeIds = getAllActiveCalendarIds();
       const seen = new Set();
       const byDay = {};
@@ -4978,6 +5004,7 @@
       window.print();
     }
     printMonthBtn.addEventListener('click', printCurrentMonth);
+    window.addEventListener('afterprint', () => { printArea.innerHTML = ''; });
 
     // Dock Controls
     todayBtn.addEventListener('click', goToday);
