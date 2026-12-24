@@ -592,6 +592,42 @@
       word-break: break-word;
     }
 
+    /* List view (予定とリマインダー) */
+    .list-scroll {
+      touch-action: pan-y;
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      padding: 10px 16px 90px;
+      box-sizing: border-box;
+    }
+    .list-title {
+      font-size: calc(var(--normal-event-size) + 5px);
+      font-weight: 700;
+      margin: 2px 0 12px;
+    }
+    .list-day { margin-bottom: 16px; }
+    .list-day-heading {
+      font-size: var(--normal-event-size);
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 8px;
+      background: rgba(128, 128, 128, 0.18);
+      margin-bottom: 7px;
+    }
+    .list-day-heading.is-today { background: rgba(59, 130, 246, 0.35); }
+    .list-day-heading .sun { color: #f87171; }
+    .list-day-heading .sat { color: #60a5fa; }
+    .list-empty {
+      font-size: var(--normal-event-size);
+      opacity: 0.65;
+      padding: 8px 2px;
+    }
+
     /* Seamless Continuous Vertical Schedule Mode (No Horizontal Scroll) */
     .schedule-block {
       flex: 1;
@@ -2073,7 +2109,7 @@
       newEventDefault: localStorage.getItem(STORAGE_KEYS.newEventDefault) === 'allday' ? 'allday' : 'timed',
       newEventStartTime: /^\d{2}:\d{2}$/.test(localStorage.getItem(STORAGE_KEYS.newEventStartTime) || '') ? localStorage.getItem(STORAGE_KEYS.newEventStartTime) : '09:00',
       newEventEndTime: /^\d{2}:\d{2}$/.test(localStorage.getItem(STORAGE_KEYS.newEventEndTime) || '') ? localStorage.getItem(STORAGE_KEYS.newEventEndTime) : '10:00',
-      viewMode: savedViewMode === 'schedule' ? 'schedule' : 'single',
+      viewMode: ['schedule', 'list'].includes(savedViewMode) ? savedViewMode : 'single',
       clientId: localStorage.getItem(STORAGE_KEYS.clientId) || '',
       gasUrl: localStorage.getItem(STORAGE_KEYS.gasUrl) || '',
       gasKey: localStorage.getItem(STORAGE_KEYS.gasKey) || '',
@@ -2665,7 +2701,8 @@
     function applyViewMode() {
       const isSchedule = state.viewMode === 'schedule';
       appEl.classList.toggle('schedule-mode', isSchedule);
-      scheduleBtn.textContent = isSchedule ? '予定' : '通常';
+      scheduleBtn.textContent = isSchedule ? '予定'
+        : state.viewMode === 'list' ? 'リスト' : '通常';
     }
 
     function getAllActiveCalendarIds() {
@@ -4121,7 +4158,10 @@
     // Update only the event lists/cells in existing DOM so scroll position is NEVER disturbed
     function updateEventsInDOM() {
       const nearActive = (off) => Math.abs(off - state.activeMonthOffset) <= 2;
-      if (state.viewMode === 'schedule') {
+      if (state.viewMode === 'list') {
+        const wrap = document.getElementById('listScroll');
+        if (wrap) populateListView(wrap, true);
+      } else if (state.viewMode === 'schedule') {
         const weekRows = document.querySelectorAll('#scheduleGrid .sched-week-row');
         weekRows.forEach((row) => {
           const block = row.closest('.sched-month-block');
@@ -4150,6 +4190,150 @@
       }
     }
 
+
+    // --- List view (予定とリマインダー) ---
+    let listEndOffset = 6;
+    function buildListView() {
+      listEndOffset = 6;
+      const wrap = document.createElement('div');
+      wrap.className = 'list-scroll';
+      wrap.id = 'listScroll';
+      calendarContainer.innerHTML = '';
+      calendarContainer.appendChild(wrap);
+      populateListView(wrap);
+      for (let o = -1; o <= 6; o++) {
+        const { year, month0 } = getMonthByOffset(o);
+        ensureMonthFetched(year, month0);
+      }
+      let targetEl = wrap.querySelector('.list-day[data-today="1"]');
+      if (state.activeMonthOffset !== 0) {
+        const targetKey = `${state.activeYear}-${pad2(state.activeMonth + 1)}-01`;
+        const heads = wrap.querySelectorAll('.list-day-heading');
+        for (const h of heads) {
+          if (h.dataset.date >= targetKey) { targetEl = h.parentNode; break; }
+        }
+      }
+      if (targetEl) wrap.scrollTop = Math.max(0, targetEl.offsetTop - 8);
+      let extending = false;
+      wrap.addEventListener('scroll', () => {
+        const heads = wrap.querySelectorAll('.list-day-heading');
+        for (const h of heads) {
+          if (h.offsetTop + h.offsetHeight > wrap.scrollTop + 40) {
+            const parts = h.dataset.date.split('-').map(Number);
+            const now = new Date();
+            state.activeYear = parts[0];
+            state.activeMonth = parts[1] - 1;
+            state.activeMonthOffset =
+              (parts[0] - now.getFullYear()) * 12 + (parts[1] - 1 - now.getMonth());
+            break;
+          }
+        }
+        if (extending) return;
+        if (wrap.scrollTop + wrap.clientHeight > wrap.scrollHeight - 500) {
+          extending = true;
+          listEndOffset += 3;
+          for (let o = listEndOffset - 2; o <= listEndOffset; o++) {
+            const { year, month0 } = getMonthByOffset(o);
+            ensureMonthFetched(year, month0);
+          }
+          populateListView(wrap, true);
+          setTimeout(() => { extending = false; }, 600);
+        }
+      }, { passive: true });
+    }
+
+    function populateListView(wrap, keepScroll) {
+      const prevTop = wrap.scrollTop;
+      const activeIds = getAllActiveCalendarIds();
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+      const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
+      const startKey = `${startDate.getFullYear()}-${pad2(startDate.getMonth() + 1)}-${pad2(startDate.getDate())}`;
+      const byDate = new Map();
+      const seen = new Set();
+      for (let o = -1; o <= listEndOffset; o++) {
+        const { year, month0 } = getMonthByOffset(o);
+        const monthKey = `${year}-${pad2(month0 + 1)}`;
+        const holidays = getJapaneseHolidays(year);
+        Object.keys(holidays).forEach((k) => {
+          if (!k.startsWith(monthKey + '-') || k < startKey) return;
+          if (!byDate.has(k)) byDate.set(k, []);
+          byDate.get(k).push({ isHoliday: true, title: holidays[k], startMinutes: -2 });
+        });
+        (state.eventsByMonth[monthKey] || []).forEach((ev) => {
+          if (isDupMarker(ev)) return;
+          if (activeIds.length > 0 && !activeIds.includes(ev.calId)) return;
+          if (ev.date < startKey) return;
+          if (seen.has(ev.eventKey + '|' + ev.date)) return;
+          seen.add(ev.eventKey + '|' + ev.date);
+          if (!byDate.has(ev.date)) byDate.set(ev.date, []);
+          byDate.get(ev.date).push(ev);
+        });
+      }
+      wrap.innerHTML = '';
+      const title = document.createElement('div');
+      title.className = 'list-title';
+      title.textContent = '予定とリマインダー';
+      wrap.appendChild(title);
+      const dates = Array.from(byDate.keys()).sort();
+      if (dates.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'list-empty';
+        empty.textContent = '予定はありません';
+        wrap.appendChild(empty);
+      }
+      dates.forEach((dateKey) => {
+        const dt = new Date(dateKey + 'T00:00:00');
+        const dayEl = document.createElement('div');
+        dayEl.className = 'list-day';
+        if (dateKey === todayKey) dayEl.dataset.today = '1';
+        const heading = document.createElement('div');
+        heading.className = 'list-day-heading' + (dateKey === todayKey ? ' is-today' : '');
+        heading.dataset.date = dateKey;
+        const dow = dt.getDay();
+        const dowCls = dow === 0 ? 'sun' : dow === 6 ? 'sat' : '';
+        heading.innerHTML = `${dt.getMonth() + 1}月${dt.getDate()}日` +
+          `（<span class="${dowCls}">${WEEKDAYS[dow]}</span>）` +
+          (dateKey === todayKey ? ' 今日' : dateKey < todayKey ? '（過去）' : '');
+        dayEl.appendChild(heading);
+        const ul = document.createElement('ul');
+        ul.className = 'agenda-list';
+        const items = byDate.get(dateKey).slice().sort((a, b) =>
+          ((a.startMinutes ?? -1) - (b.startMinutes ?? -1)) ||
+          String(a.title).localeCompare(String(b.title)));
+        items.forEach((ev) => {
+          const li = document.createElement('li');
+          li.className = 'agenda-item' + (ev.isHoliday ? ' is-holiday' : '');
+          const dateSpan = document.createElement('span');
+          dateSpan.className = 'agenda-date';
+          dateSpan.textContent = ev.isHoliday ? '祝日'
+            : ev.isMultiDay
+              ? `${ev.fullStartMonth + 1}/${ev.fullStartDay}〜${ev.fullEndMonth + 1}/${ev.fullEndDay}` +
+                (ev.isAllDay ? '' : ` ${formatMinutes(ev.startMinutes)}`)
+              : ev.isAllDay ? '終日' : formatMinutes(ev.startMinutes);
+          li.appendChild(dateSpan);
+          if (!ev.isHoliday) {
+            const dot = document.createElement('span');
+            dot.className = 'agenda-dot';
+            dot.style.background = ev.color || '#3b82f6';
+            li.appendChild(dot);
+          }
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'agenda-title';
+          titleSpan.textContent = ev.isHoliday ? ev.title : displayTitle(ev);
+          li.appendChild(titleSpan);
+          if (!ev.isHoliday && ev.eventId) {
+            li.classList.add('clickable');
+            li.addEventListener('click', () => openEventEditor(ev));
+          }
+          ul.appendChild(li);
+        });
+        dayEl.appendChild(ul);
+        wrap.appendChild(dayEl);
+      });
+      if (keepScroll) wrap.scrollTop = prevTop;
+    }
+
     function renderFull() {
       renderTopHeader();
       applyTheme();
@@ -4158,6 +4342,8 @@
 
       if (state.viewMode === 'schedule') {
         buildContinuousScheduleBlock();
+      } else if (state.viewMode === 'list') {
+        buildListView();
       } else {
         buildVerticalMonthsView();
       }
@@ -4396,7 +4582,15 @@
         return;
       }
 
-      if (state.viewMode === 'schedule') {
+      if (state.viewMode === 'list') {
+        const wrap = document.getElementById('listScroll');
+        const target = wrap && wrap.querySelector('.list-day[data-today="1"]');
+        if (wrap && target) {
+          wrap.scrollTo?.({ top: Math.max(0, target.offsetTop - 8), behavior: instant ? 'auto' : 'smooth' });
+        } else {
+          renderFull();
+        }
+      } else if (state.viewMode === 'schedule') {
         const wrap = document.getElementById('scheduleGridWrap');
         const target = document.querySelector('#scheduleGrid .sched-month-block[data-offset="0"]');
         if (wrap && target) {
@@ -4420,7 +4614,9 @@
     function flipViewMode(direction) {
       if (flipping) return;
       flipping = true;
-      const nextMode = state.viewMode === 'schedule' ? 'single' : 'schedule';
+      const order = ['single', 'schedule', 'list'];
+      const cur = order.indexOf(state.viewMode);
+      const nextMode = order[(cur + (direction === 'left' ? 1 : order.length - 1)) % order.length];
       const outClass = direction === 'left' ? 'flip-out-left' : 'flip-out-right';
       const inClass = direction === 'left' ? 'flip-in-from-right' : 'flip-in-from-left';
       flipInner.classList.remove('dragging');
@@ -5118,7 +5314,7 @@
     todayBtn.addEventListener('click', goToday);
 
     scheduleBtn.addEventListener('click', () => {
-      flipViewMode(state.viewMode === 'schedule' ? 'right' : 'left');
+      flipViewMode('left');
     });
 
     settingsBtn.addEventListener('click', () => {
