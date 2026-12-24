@@ -2098,6 +2098,12 @@
     const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
     const WEEKDAYS_FULL = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
 
+    // 専用カレンダー「リマインダー」から同期された予定は、先頭に☑を付けて表示します
+    function displayTitle(ev) {
+      const cal = (state.calendars || []).find((c) => c.id === ev.calId);
+      return (cal && cal.summary === 'リマインダー' ? '☑ ' : '') + (ev.title || '');
+    }
+
     const appEl = document.getElementById('app');
     const headerLine1 = document.getElementById('headerLine1');
     const headerLine2 = document.getElementById('headerLine2');
@@ -2382,7 +2388,7 @@
         dateEl.textContent = `${dt.getFullYear()}/${dt.getMonth() + 1}/${dt.getDate()}（${WEEKDAYS[dt.getDay()]}）${timeLabel}`;
         const titleEl = document.createElement('span');
         titleEl.className = 'search-result-title';
-        titleEl.textContent = ev.title;
+        titleEl.textContent = displayTitle(ev);
         btn.appendChild(bar);
         btn.appendChild(dateEl);
         btn.appendChild(titleEl);
@@ -2642,7 +2648,7 @@
           dateLabel: ev.isMultiDay
             ? formatNormalEventDate(ev, year, month0)
             : (ev.isAllDay ? '終日' : formatMinutes(ev.startMinutes)),
-          title: ev.title,
+          title: displayTitle(ev),
           color: ev.color,
           isHoliday: false,
           evRef: ev
@@ -2960,7 +2966,7 @@
           bar.style.background = ev.color || '#3b82f6';
           const txt = document.createElement('span');
           txt.className = 'day-detail-title';
-          txt.textContent = ev.title;
+          txt.textContent = displayTitle(ev);
           const time = document.createElement('span');
           time.className = 'day-detail-time';
           if (ev.isAllDay || typeof ev.startMinutes !== 'number' || ev.startMinutes < 0) {
@@ -3669,7 +3675,7 @@
         segments.push({
           startCol,
           endCol,
-          title: ev.title,
+          title: displayTitle(ev),
           color: ev.color || '#3b82f6',
           startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
           isHoliday: false,
@@ -4087,7 +4093,7 @@
           sortOrder: 1,
           startMinutes: typeof ev.startMinutes === 'number' ? ev.startMinutes : -1,
           dateLabel: formatNormalEventDate(ev, year, month0),
-          title: ev.title, color: ev.color, isHoliday: false, evRef: ev
+          title: displayTitle(ev), color: ev.color, isHoliday: false, evRef: ev
         });
       });
       items.sort((a, b) => a.sortDay - b.sortDay ||
@@ -4210,7 +4216,7 @@
         left.appendChild(dot);
         const titleSpan = document.createElement('span');
         titleSpan.className = 'agenda-title';
-        titleSpan.textContent = ev.title;
+        titleSpan.textContent = displayTitle(ev);
         left.appendChild(titleSpan);
         const topRow = document.createElement('div');
         topRow.className = 'fav-top-row';
@@ -4993,7 +4999,7 @@
           (byDay[day] || []).forEach((ev) => {
             const time = ev.isAllDay || ev.startMinutes < 0
               ? '' : formatMinutes(ev.startMinutes) + ' ';
-            html += `<div class="p-ev">${escapeHtmlText(time + ev.title)}</div>`;
+            html += `<div class="p-ev">${escapeHtmlText(time + displayTitle(ev))}</div>`;
           });
           html += '</td>';
         }
