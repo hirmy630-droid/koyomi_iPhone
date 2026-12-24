@@ -629,18 +629,6 @@
     .list-day-heading.is-today { background: rgba(59, 130, 246, 0.35); }
     .list-day-heading { cursor: pointer; }
     .list-day.is-empty { margin-bottom: 4px; }
-    .list-day.is-empty .list-day-heading.is-today {
-      background: rgba(59, 130, 246, 0.35);
-      color: inherit;
-    }
-    .list-day.is-empty .list-day-heading {
-      background: transparent;
-      color: #8e8e93;
-      text-align: center;
-      font-weight: 500;
-      padding: 3px 9px;
-      margin-bottom: 0;
-    }
     .list-day-heading .sun { color: #f87171; }
     .list-day-heading .sat { color: #60a5fa; }
     .list-empty {
@@ -833,6 +821,10 @@
 
     .sched-day-head.sun .sched-day-num {
       color: var(--sun);
+    }
+    .sched-day-head.other-month .sched-day-num {
+      color: var(--text-muted);
+      font-weight: 500;
     }
 
     .sched-day-head.holiday .sched-day-num {
@@ -3916,6 +3908,7 @@
         weekRow.dataset.year = String(year);
         weekRow.dataset.month = String(month0);
         weekRow.dataset.weekDays = JSON.stringify(weekDays);
+        weekRow.dataset.weekIndex = String(w);
 
         // Background columns (grid lines, today border, click targets)
         const bgRow = document.createElement('div');
@@ -3935,8 +3928,17 @@
           if (col === 0) bgCol.classList.add('sun');
           if (col === 6) bgCol.classList.add('sat');
           if (d === null) {
-            bgCol.classList.add('is-empty');
-            head.classList.add('is-empty');
+            // Adjacent month date, greyed like the normal view
+            const actual = new Date(year, month0, w * 7 + col - firstDay + 1);
+            head.classList.add('other-month');
+            const num = document.createElement('span');
+            num.className = 'sched-day-num';
+            num.textContent = String(actual.getDate());
+            head.appendChild(num);
+            const openFn = () => openDayDetailDelayed(
+              actual.getFullYear(), actual.getMonth(), actual.getDate());
+            bgCol.addEventListener('click', openFn);
+            head.addEventListener('click', openFn);
           } else {
             const dateKey = `${year}-${pad2(month0 + 1)}-${pad2(d)}`;
             const holidayName = holidays[dateKey] || '';
@@ -4248,18 +4250,18 @@
       title.className = 'list-title';
       title.textContent = '予定とリマインダー';
       wrap.appendChild(title);
-      // Every day in range gets a heading; empty days are grey and centred
-      const endMonth = getMonthByOffset(listEndOffset);
-      const endDate = new Date(endMonth.year, endMonth.month0 + 1, 0);
-      const dates = [];
-      for (let dt = new Date(startDate); dt <= endDate; dt.setDate(dt.getDate() + 1)) {
-        dates.push(`${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`);
+      const dates = Array.from(byDate.keys()).sort();
+      if (dates.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'list-empty';
+        empty.textContent = '予定はありません';
+        wrap.appendChild(empty);
       }
       dates.forEach((dateKey) => {
         const dt = new Date(dateKey + 'T00:00:00');
         const dayItems = byDate.get(dateKey) || [];
         const dayEl = document.createElement('div');
-        dayEl.className = 'list-day' + (dayItems.length === 0 ? ' is-empty' : '');
+        dayEl.className = 'list-day';
         if (dateKey === todayKey) dayEl.dataset.today = '1';
         const heading = document.createElement('div');
         heading.className = 'list-day-heading' + (dateKey === todayKey ? ' is-today' : '');
@@ -4273,7 +4275,6 @@
           openNewEventEditor(dt.getFullYear(), dt.getMonth(), dt.getDate());
         });
         dayEl.appendChild(heading);
-        if (dayItems.length === 0) { wrap.appendChild(dayEl); return; }
         const ul = document.createElement('ul');
         ul.className = 'agenda-list';
         const items = dayItems.slice().sort((a, b) =>
@@ -4710,8 +4711,15 @@
         let weekDays = [];
         try { weekDays = JSON.parse(row.dataset.weekDays || '[]'); } catch (err) { weekDays = []; }
         const day = weekDays[col];
-        if (!day) return null;
-        return { year: Number(row.dataset.year), month0: Number(row.dataset.month), day };
+        const ry = Number(row.dataset.year);
+        const rm = Number(row.dataset.month);
+        if (!day) {
+          const firstDay = new Date(ry, rm, 1).getDay();
+          const actual = new Date(ry, rm,
+            Number(row.dataset.weekIndex || 0) * 7 + col - firstDay + 1);
+          return { year: actual.getFullYear(), month0: actual.getMonth(), day: actual.getDate() };
+        }
+        return { year: ry, month0: rm, day };
       }
       const cell = target.closest('.day-cell:not(.other-month)');
       if (!cell || !cell.dataset.date) return null;
