@@ -2184,10 +2184,10 @@
     const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
     const WEEKDAYS_FULL = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
 
-    // 専用カレンダー「リマインダー」から同期された予定は、先頭に☑を付けて表示します
+    // 専用カレンダー「リマインダー」から同期された予定は、末尾に☑を付けて表示します
     function displayTitle(ev) {
       const cal = (state.calendars || []).find((c) => c.id === ev.calId);
-      return (cal && cal.summary === 'リマインダー' ? '☑ ' : '') + (ev.title || '');
+      return (ev.title || '') + (cal && cal.summary === 'リマインダー' ? ' ☑' : '');
     }
 
     const appEl = document.getElementById('app');
