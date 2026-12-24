@@ -2134,7 +2134,7 @@
       loadFavorites().forEach((f) => { map[f.eventKey] = f; });
       Object.keys(state.eventsByMonth).forEach((mk) => {
         state.eventsByMonth[mk].forEach((ev) => {
-          if (ev.title.startsWith('⭐️') || ev.title.startsWith('⭐')) {
+          if (!isDupMarker(ev) && (ev.title.startsWith('⭐️') || ev.title.startsWith('⭐'))) {
             {
               map[ev.eventKey] = {
                 eventKey: ev.eventKey, eventId: ev.eventId, calId: ev.calId,
@@ -2187,6 +2187,9 @@
     // 専用カレンダー「リマインダー」から同期された予定は、末尾に☑を付けて表示します。
     // 他カレンダーの予定でも、同じ日付・タイトル（時刻あり同士は開始時刻も同じ）の
     // リマインダー写しがあれば、重複が分かるよう同じく末尾に☑を付けます（表示だけの変更）。
+    function isDupMarker(ev) {
+      return String(ev.description || '').startsWith('重複マーカー');
+    }
     function displayTitle(ev) {
       const cals = state.calendars || [];
       const cal = cals.find((c) => c.id === ev.calId);
@@ -2448,6 +2451,7 @@
       const hits = [];
       Object.keys(state.eventsByMonth).sort().forEach((mk) => {
         state.eventsByMonth[mk].forEach((ev) => {
+          if (isDupMarker(ev)) return;
           if (activeIds.length > 0 && !activeIds.includes(ev.calId)) return;
           if (calFilter && ev.calId !== calFilter) return;
           if (favOnly && !(ev.title.startsWith('⭐️') || ev.title.startsWith('⭐'))) return;
@@ -2673,7 +2677,7 @@
       const allowedIds = mode === 'schedule' ? state.scheduleCalendars : state.normalCalendars;
       let list = [];
       if (state.eventsByMonth[monthKey]) {
-        list = list.concat(state.eventsByMonth[monthKey].filter((ev) => allowedIds.includes(ev.calId)));
+        list = list.concat(state.eventsByMonth[monthKey].filter((ev) => allowedIds.includes(ev.calId) && !isDupMarker(ev)));
       }
       return list;
     }
@@ -4749,7 +4753,7 @@
       let best = null;
       Object.keys(state.eventsByMonth).forEach((mk) => {
         state.eventsByMonth[mk].forEach((ev) => {
-          if (ev.isAllDay || !ev.eventId) return;
+          if (ev.isAllDay || !ev.eventId || isDupMarker(ev)) return;
           if (activeIds.length > 0 && !activeIds.includes(ev.calId)) return;
           if (excludeEventId && ev.eventId === excludeEventId) return;
           if (seen.has(ev.eventKey)) return;
@@ -5064,6 +5068,7 @@
       const seen = new Set();
       const byDay = {};
       (state.eventsByMonth[monthKey] || []).forEach((ev) => {
+        if (isDupMarker(ev)) return;
         if (activeIds.length > 0 && !activeIds.includes(ev.calId)) return;
         if (seen.has(ev.eventKey)) return;
         seen.add(ev.eventKey);
