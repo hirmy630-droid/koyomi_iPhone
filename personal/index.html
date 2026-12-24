@@ -952,6 +952,38 @@
       padding: 8px 12px;
     }
 
+    .mode-menu {
+      pointer-events: auto;
+      position: fixed;
+      z-index: 21;
+      min-width: 168px;
+      padding: 6px;
+      border-radius: 16px;
+      background: var(--dock-bg);
+      border: 1px solid var(--dock-border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .mode-menu[hidden] { display: none; }
+    .mode-menu-item {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-size: 16px;
+      width: 100%;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mode-menu-item:active { background: rgba(59, 130, 246, 0.22); }
+    .mode-menu-check { width: 18px; text-align: center; color: var(--accent); }
+
     .dock-btn svg {
       width: 21px;
       height: 21px;
@@ -1651,6 +1683,11 @@
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
         </svg>
       </button>
+    </div>
+    <div class="mode-menu" id="modeMenu" hidden>
+      <button class="mode-menu-item" type="button" data-mode="single"><span class="mode-menu-check"></span>通常</button>
+      <button class="mode-menu-item" type="button" data-mode="schedule"><span class="mode-menu-check"></span>予定</button>
+      <button class="mode-menu-item" type="button" data-mode="list"><span class="mode-menu-check"></span>リスト</button>
     </div>
   </div>
 
@@ -2622,8 +2659,8 @@
     function applyViewMode() {
       const isSchedule = state.viewMode === 'schedule';
       appEl.classList.toggle('schedule-mode', isSchedule);
-      scheduleBtn.textContent = isSchedule ? '予定'
-        : state.viewMode === 'list' ? 'リスト' : '通常';
+      scheduleBtn.textContent = (isSchedule ? '予定'
+        : state.viewMode === 'list' ? 'リスト' : '通常') + ' ▾';
     }
 
     function getAllActiveCalendarIds() {
@@ -4532,12 +4569,15 @@
     }
 
     let flipping = false;
-    function flipViewMode(direction) {
+    function flipViewMode(direction, targetMode) {
       if (flipping) return;
-      flipping = true;
       const order = ['single', 'schedule', 'list'];
       const cur = order.indexOf(state.viewMode);
-      const nextMode = order[(cur + (direction === 'left' ? 1 : order.length - 1)) % order.length];
+      const nextMode = targetMode && order.includes(targetMode) ? targetMode
+        : order[(cur + (direction === 'left' ? 1 : order.length - 1)) % order.length];
+      if (nextMode === state.viewMode) return;
+      if (targetMode) direction = order.indexOf(nextMode) > cur ? 'left' : 'right';
+      flipping = true;
       const outClass = direction === 'left' ? 'flip-out-left' : 'flip-out-right';
       const inClass = direction === 'left' ? 'flip-in-from-right' : 'flip-in-from-left';
       flipInner.classList.remove('dragging');
@@ -5234,8 +5274,28 @@
     // Dock Controls
     todayBtn.addEventListener('click', goToday);
 
-    scheduleBtn.addEventListener('click', () => {
-      flipViewMode('left');
+    const modeMenu = document.getElementById('modeMenu');
+    function closeModeMenu() { modeMenu.hidden = true; }
+    scheduleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!modeMenu.hidden) { closeModeMenu(); return; }
+      modeMenu.querySelectorAll('.mode-menu-item').forEach((item) => {
+        item.querySelector('.mode-menu-check').textContent =
+          item.dataset.mode === state.viewMode ? '✓' : '';
+      });
+      modeMenu.hidden = false;
+      const r = scheduleBtn.getBoundingClientRect();
+      modeMenu.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - 84, window.innerWidth - 176))}px`;
+      modeMenu.style.bottom = `${window.innerHeight - r.top + 10}px`;
+    });
+    modeMenu.addEventListener('click', (e) => {
+      const item = e.target.closest('.mode-menu-item');
+      if (!item) return;
+      closeModeMenu();
+      flipViewMode('left', item.dataset.mode);
+    });
+    document.addEventListener('click', (e) => {
+      if (!modeMenu.hidden && !modeMenu.contains(e.target)) closeModeMenu();
     });
 
     settingsBtn.addEventListener('click', () => {
