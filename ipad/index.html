@@ -136,7 +136,7 @@
       overflow-x: hidden;
     }
 
-    .app.schedule-mode {
+    .app.schedule-mode, .app.list-mode {
       padding-left: 2px;
       padding-right: 2px;
       padding-top: calc(env(safe-area-inset-top, 20px) + 14px);
@@ -602,7 +602,7 @@
       overflow-y: auto;
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
-      padding: 10px 8px 90px;
+      padding: 10px 6px 90px;
       box-sizing: border-box;
     }
     /* Wide screens (iPad/Mac): keep the list readable instead of stretching */
@@ -2745,6 +2745,7 @@
     function applyViewMode() {
       const isSchedule = state.viewMode === 'schedule';
       appEl.classList.toggle('schedule-mode', isSchedule);
+      appEl.classList.toggle('list-mode', state.viewMode === 'list');
       scheduleBtn.textContent = (isSchedule ? '予定'
         : state.viewMode === 'list' ? 'リスト' : '通常') + ' ▾';
     }
