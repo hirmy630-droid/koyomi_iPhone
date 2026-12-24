@@ -2135,6 +2135,12 @@
     const savedFontsRaw = safeParseJSON(localStorage.getItem(STORAGE_KEYS.fontSizes), {});
     const savedFonts = (savedFontsRaw && typeof savedFontsRaw === 'object' && !Array.isArray(savedFontsRaw)) ? savedFontsRaw : {};
     const savedViewMode = localStorage.getItem(STORAGE_KEYS.viewMode);
+    // Widget tap (?view=single) always opens the normal view, without
+    // overwriting the saved view; strip the parameter so the next tap reloads.
+    const forceSingleView = new URLSearchParams(location.search).get('view') === 'single';
+    if (forceSingleView) {
+      try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    }
 
     const mergedFonts = {
       normalDate: clampFont(savedFonts.normalDate, DEFAULT_FONTS.normalDate, 15, 34),
@@ -2159,7 +2165,8 @@
       newEventDefault: localStorage.getItem(STORAGE_KEYS.newEventDefault) === 'allday' ? 'allday' : 'timed',
       newEventStartTime: /^\d{2}:\d{2}$/.test(localStorage.getItem(STORAGE_KEYS.newEventStartTime) || '') ? localStorage.getItem(STORAGE_KEYS.newEventStartTime) : '09:00',
       newEventEndTime: /^\d{2}:\d{2}$/.test(localStorage.getItem(STORAGE_KEYS.newEventEndTime) || '') ? localStorage.getItem(STORAGE_KEYS.newEventEndTime) : '10:00',
-      viewMode: ['schedule', 'list'].includes(savedViewMode) ? savedViewMode : 'single',
+      viewMode: forceSingleView ? 'single'
+        : ['schedule', 'list'].includes(savedViewMode) ? savedViewMode : 'single',
       clientId: localStorage.getItem(STORAGE_KEYS.clientId) || '',
       gasUrl: localStorage.getItem(STORAGE_KEYS.gasUrl) || '',
       gasKey: localStorage.getItem(STORAGE_KEYS.gasKey) || '',
