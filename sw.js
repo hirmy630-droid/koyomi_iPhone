@@ -1,4 +1,4 @@
-const CACHE_NAME = 'simple-calendar-pwa-20261224-v105';
+const CACHE_NAME = 'simple-calendar-pwa-20261224-v106';
 const ASSETS = [
   './',
   './index.html',
