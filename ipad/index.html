@@ -2184,10 +2184,21 @@
     const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
     const WEEKDAYS_FULL = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'];
 
-    // 専用カレンダー「リマインダー」から同期された予定は、末尾に☑を付けて表示します
+    // 専用カレンダー「リマインダー」から同期された予定は、末尾に☑を付けて表示します。
+    // 他カレンダーの予定でも、同じ日付・タイトル（時刻あり同士は開始時刻も同じ）の
+    // リマインダー写しがあれば、重複が分かるよう同じく末尾に☑を付けます（表示だけの変更）。
     function displayTitle(ev) {
-      const cal = (state.calendars || []).find((c) => c.id === ev.calId);
-      return (ev.title || '') + (cal && cal.summary === 'リマインダー' ? ' ☑' : '');
+      const cals = state.calendars || [];
+      const cal = cals.find((c) => c.id === ev.calId);
+      if (cal && cal.summary === 'リマインダー') return (ev.title || '') + ' ☑';
+      const remCal = cals.find((c) => c.summary === 'リマインダー');
+      if (!remCal || !ev.date) return ev.title || '';
+      const norm = (t) => String(t || '').replace(/^期限切れ：/, '').replace(/^⭐️?\s*/, '').trim();
+      const bucket = state.eventsByMonth[ev.date.slice(0, 7)] || [];
+      const dup = bucket.some((o) => o.calId === remCal.id && o.date === ev.date &&
+        norm(o.title) === norm(ev.title) &&
+        (o.isAllDay || ev.isAllDay || o.startMinutes === ev.startMinutes));
+      return (ev.title || '') + (dup ? ' ☑' : '');
     }
 
     const appEl = document.getElementById('app');
