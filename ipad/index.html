@@ -602,9 +602,16 @@
       overflow-y: auto;
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
-      padding: 10px 16px 90px;
+      padding: 10px 8px 90px;
       box-sizing: border-box;
     }
+    /* Wide screens (iPad/Mac): keep the list readable instead of stretching */
+    .list-title, .list-day, .list-empty {
+      max-width: 900px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .list-scroll .agenda-item { gap: 7px; }
     .list-title {
       font-size: calc(var(--normal-event-size) + 5px);
       font-weight: 700;
